@@ -1,0 +1,19 @@
+flowchart TB
+    show[Show question] --> listen{Press Listen?}
+    listen -->|Yes| speak[Browser reads the question aloud]
+    listen -->|No| how{How to answer?}
+    speak --> how
+    how -->|Type| box[Editable answer box]
+    how -->|Record| mic{Microphone available?}
+    mic -->|Yes| stt[Browser turns speech into text]
+    mic -->|No| box
+    stt --> box
+    box --> next[Press Next]
+    next --> save[Save answer on the server]
+    save --> more{More questions?}
+    more -->|Yes| show
+    more -->|No| empty{Any empty answers?}
+    empty -->|Yes| warn[Warn the user]
+    empty -->|No| submit[Submit for grading]
+    warn -->|Go back| show
+    warn -->|Submit anyway| submit

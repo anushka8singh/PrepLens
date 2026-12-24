@@ -1,0 +1,20 @@
+sequenceDiagram
+    actor U as User
+    participant F as Frontend
+    participant B as Backend
+    participant D as Database
+    U->>F: Enter username and password
+    F->>B: POST /api/auth/login
+    B->>D: Find user
+    D-->>B: Password hash
+    B->>B: Check password with Argon2
+    alt Correct
+        B-->>F: 200 and HttpOnly cookie (JWT, 7 days)
+        F-->>U: Open dashboard
+    else Wrong username or password
+        B-->>F: 401 with the same error for both
+        F-->>U: Username or password is incorrect
+    end
+    Note over F,B: The browser sends the cookie with every later request
+    F->>B: GET /api/auth/me
+    B-->>F: Current user

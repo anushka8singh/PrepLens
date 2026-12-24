@@ -1,0 +1,8 @@
+flowchart LR
+    ask["ask_question"] --> wait["wait_for_answer<br/>interrupt()"]
+    wait --> grade["grade_answer<br/>grade_answers()"]
+    grade --> decide{"What next?"}
+    decide -->|"point missed, no follow-up yet"| follow["make_follow_up"]
+    follow --> wait
+    decide -->|"answer complete or follow-up used"| ask
+    decide -->|"no questions left"| finish["finish: make report"]

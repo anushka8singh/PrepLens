@@ -1,0 +1,67 @@
+# PrepLens
+
+AI mock interviews based on your resume or public GitHub repo.
+See [docs/design.md](docs/design.md) for the design and [docs/plan.md](docs/plan.md) for the build order.
+
+## Run locally on Windows
+
+You need Python 3.13, Node.js LTS and Docker Desktop (running).
+Run these commands in PowerShell, starting from the project root.
+
+### 1. First-time setup
+
+```powershell
+Copy-Item .env.example .env
+py -3.13 -m venv backend\.venv
+backend\.venv\Scripts\python -m pip install -r backend\requirements.txt
+npm --prefix frontend ci
+```
+
+If you already have a `.env`, skip the first command: it would overwrite your file.
+Add any variables that are new in `.env.example` by hand.
+
+Then put your Gemini API key from [Google AI Studio](https://aistudio.google.com) in `.env`
+as `GEMINI_API_KEY`. To check it with one small real request:
+
+```powershell
+cd backend; .venv\Scripts\python -m app.llm.check; cd ..
+```
+
+### 2. Start the database
+
+```powershell
+docker compose up -d --wait
+```
+
+It listens on port 5433, so it does not clash with a Postgres installed on 5432.
+
+### 3. Start the backend (terminal 1)
+
+```powershell
+cd backend
+.venv\Scripts\python -m uvicorn app.main:app --reload
+```
+
+### 4. Start the frontend (terminal 2)
+
+```powershell
+cd frontend
+npm run dev
+```
+
+Open http://localhost:5173. The page should say **Backend connected**.
+The API docs are at http://127.0.0.1:8000/docs.
+
+## Run the tests
+
+From the project root:
+
+```powershell
+cd backend; .venv\Scripts\python -m pytest; cd ..
+cd frontend; npm test; npm run build; cd ..
+```
+
+## Stop
+
+Press `Ctrl+C` in both terminals, then run `docker compose down`.
+Your data stays in a Docker volume. `docker compose down -v` deletes it.

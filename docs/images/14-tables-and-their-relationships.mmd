@@ -1,0 +1,69 @@
+erDiagram
+    users ||--o{ password_resets : requests
+    users ||--o{ resumes : uploads
+    users ||--o{ repos : adds
+    users ||--o{ sessions : takes
+    users ||--o{ llm_usage : uses
+    repos ||--o{ chunks : contains
+    resumes |o--o{ sessions : "input for"
+    repos |o--o{ sessions : "input for"
+    sessions ||--o{ questions : has
+    questions ||--o| answers : "answered by"
+    questions |o--o{ questions : "follow-up of"
+    users {
+        uuid id PK
+        string username UK
+        string email UK
+        string password_hash
+        int token_version
+    }
+    resumes {
+        uuid id PK
+        uuid user_id FK
+        text raw_text
+        json parsed
+        string status
+    }
+    repos {
+        uuid id PK
+        uuid user_id FK
+        string url
+        string commit_sha
+        json summary
+        string status
+    }
+    chunks {
+        uuid id PK
+        uuid repo_id FK
+        string file_path
+        int start_line
+        int end_line
+        text code
+        vector embedding
+    }
+    sessions {
+        uuid id PK
+        uuid user_id FK
+        string type
+        uuid resume_id FK
+        uuid repo_id FK
+        string status
+        float score
+    }
+    questions {
+        uuid id PK
+        uuid session_id FK
+        uuid parent_question_id FK
+        string topic
+        text text
+        json expected_points
+        json source
+    }
+    answers {
+        uuid id PK
+        uuid question_id FK
+        text text
+        string input_mode
+        json point_results
+        float score
+    }

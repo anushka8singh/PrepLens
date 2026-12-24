@@ -1,0 +1,19 @@
+flowchart TB
+    subgraph index["Once per repo commit: indexing"]
+        direction LR
+        zip["Repo zip"] --> filter["Filter files,<br/>remove secrets"]
+        filter --> chunk["Split by function<br/>and class"]
+        chunk --> embed["gemini-embedding-2<br/>768 numbers per chunk"]
+    end
+    store[("chunks table<br/>code + lines + vector")]
+    subgraph search["For every interview: search and generate"]
+        direction LR
+        topic["Topic, such as<br/>auth_security"] --> vec["Vector search<br/>similar meaning"]
+        topic --> full["Full-text search<br/>exact names"]
+        vec --> merge["Merge rankings,<br/>take top 5"]
+        full --> merge
+        merge --> gen["LLM makes questions<br/>from this code only"]
+    end
+    embed --> store
+    store --> vec
+    store --> full

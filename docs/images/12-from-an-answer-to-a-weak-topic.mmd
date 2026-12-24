@@ -1,0 +1,15 @@
+flowchart TB
+    ans["Submitted answer"] --> blank{"Empty?"}
+    blank -->|Yes| zero["Score 0, no LLM call"]
+    blank -->|No| grade["LLM compares it with<br/>3 to 5 expected points"]
+    grade --> marks["Each point: covered, partial or missing<br/>with a quote from the answer"]
+    marks --> quote{"Quotes found in the answer?"}
+    quote -->|"No, regrade once"| grade
+    quote -->|Yes| calc["Code calculates closeness %"]
+    zero --> avg["Average for each topic"]
+    calc --> avg
+    avg --> weak{"Topic below 50%?"}
+    weak -->|Yes| w["Weak topic"]
+    weak -->|No| s["Good topic"]
+    w --> report["Report"]
+    s --> report

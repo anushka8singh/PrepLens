@@ -1,0 +1,45 @@
+flowchart TB
+    subgraph browser["Browser"]
+        direction LR
+        pages["React pages<br/>dashboard, interview, report"]
+        client["API client<br/>TanStack Query"]
+        voice["Voice hooks<br/>listen, record"]
+        speech["Browser speech APIs"]
+        pages --> client
+        pages --> voice
+        voice --> speech
+    end
+    subgraph backend["Backend: one FastAPI app"]
+        auth["auth<br/>signup, login, reset"]
+        interview["interview<br/>questions, answers, submit"]
+        report["report<br/>scores, weak topics"]
+        ingest["ingest<br/>read PDFs and repos"]
+        retrieval["retrieval<br/>embeddings, code search"]
+        llm["llm<br/>all text generation"]
+        interview --> retrieval
+        interview --> llm
+        ingest --> llm
+        ingest --> retrieval
+    end
+    db[("Postgres + pgvector<br/>users, resumes, repos, chunks,<br/>sessions, questions, answers")]
+    subgraph outside["Outside services"]
+        email["Email API"]
+        github["GitHub API"]
+        gemini["Gemini API"]
+        groq["Groq API<br/>backup"]
+    end
+    client <-->|"HTTPS /api, JSON, login cookie"| backend
+    backend <-->|"SQL"| db
+    auth --> email
+    ingest --> github
+    retrieval -->|"embeddings"| gemini
+    llm --> gemini
+    llm -.->|"if limit reached"| groq
+    classDef front fill:#dbeafe,stroke:#2563eb,color:#111827
+    classDef back fill:#dcfce7,stroke:#15803d,color:#111827
+    classDef data fill:#fef3c7,stroke:#b45309,color:#111827
+    classDef ext fill:#f3e8ff,stroke:#7e22ce,color:#111827
+    class pages,client,voice,speech front
+    class auth,interview,report,ingest,retrieval,llm back
+    class db data
+    class email,github,gemini,groq ext

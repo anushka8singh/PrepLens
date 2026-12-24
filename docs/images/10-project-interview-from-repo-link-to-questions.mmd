@@ -1,0 +1,40 @@
+sequenceDiagram
+    actor U as User
+    participant F as Frontend
+    participant B as Backend
+    participant G as GitHub
+    participant A as Gemini
+    participant D as Database
+    U->>F: Paste repo link and give consent
+    F->>B: POST /api/repos
+    B->>B: Accept only github.com/owner/repo
+    B->>G: Get latest commit
+    G-->>B: Commit id
+    alt User already indexed this commit
+        B-->>F: Status ready
+    else New commit
+        B-->>F: 202
+        B->>G: Download zip of the commit
+        G-->>B: Code files
+        B->>B: Filter files, remove secrets, make chunks
+        B->>A: Create one embedding per chunk
+        A-->>B: Vectors
+        B->>D: Save chunks and vectors
+        B->>A: Short summary of the project
+        A-->>B: Summary
+        B->>D: Save summary, status ready
+    end
+    F-->>U: Show tech stack
+    U->>F: Correct it, choose question count
+    F->>B: PATCH /api/repos/{id}
+    F->>B: POST /api/sessions
+    B-->>F: 202
+    B->>A: Embed topic searches
+    A-->>B: Vectors
+    B->>D: Find top 5 chunks for each topic
+    D-->>B: Relevant code
+    B->>A: Make questions from this code
+    A-->>B: Questions with file and lines
+    B->>B: Check file and lines really exist
+    B->>D: Save questions and code snippets
+    Note over U,D: Answers, grading and report now work exactly as in Flow B

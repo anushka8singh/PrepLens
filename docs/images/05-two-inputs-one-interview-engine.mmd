@@ -1,0 +1,10 @@
+flowchart LR
+    pdf["Resume PDF"] --> json["Text to JSON<br/>skills, projects"]
+    repo["Repo link"] --> chunks["Code chunks<br/>RAG search"]
+    json --> q
+    chunks --> q
+    subgraph engine["Interview engine (shared)"]
+        q["Make questions<br/>+ expected points"] --> i["Run interview<br/>type or record"]
+        i --> g["Grade<br/>after submit"]
+        g --> r["Show report<br/>score, weak topics"]
+    end

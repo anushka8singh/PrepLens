@@ -1,0 +1,40 @@
+sequenceDiagram
+    actor U as User
+    participant F as Frontend
+    participant B as Backend
+    participant A as Gemini
+    participant D as Database
+    U->>F: Upload PDF and give consent
+    F->>B: POST /api/resumes
+    B->>B: Extract text with PyMuPDF
+    B->>D: Save text
+    B-->>F: 202
+    B->>B: Remove personal details
+    B->>A: Resume text
+    A-->>B: Skills and projects as JSON
+    B->>D: Save JSON, status ready
+    F-->>U: Show skills and projects
+    U->>F: Correct them, choose 7 questions
+    F->>B: PATCH /api/resumes/{id}
+    F->>B: POST /api/sessions
+    B-->>F: 202
+    B->>A: Make 10 questions
+    A-->>B: Questions with expected points
+    B->>B: Remove bad questions, keep 7
+    B->>D: Save questions, status ready
+    loop For each question
+        F->>B: GET /api/sessions/{id}/next
+        B-->>F: Question without expected points
+        U->>F: Type or record answer
+        F->>B: PUT /api/sessions/{id}/answers/{question_id}
+        B->>D: Save answer
+    end
+    F->>B: POST /api/sessions/{id}/submit
+    B-->>F: 202
+    B->>A: Grade answers, 4 at a time
+    A-->>B: Covered, partial or missing for each point
+    B->>B: Check quotes, calculate scores
+    B->>D: Save results, status completed
+    F->>B: GET /api/sessions/{id}/report
+    B-->>F: Report
+    F-->>U: Score, feedback, weak topics

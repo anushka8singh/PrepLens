@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> generating: POST /sessions
+    generating --> ready: questions saved
+    ready --> in_progress: first question opened
+    in_progress --> grading: user submits
+    grading --> completed: report saved
+    completed --> [*]
+    generating --> failed: AI error or stuck
+    grading --> failed: AI error or stuck
+    failed --> generating: retry questions
+    failed --> grading: retry grading
