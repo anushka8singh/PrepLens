@@ -1,10 +1,27 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import APIRouter, FastAPI
 
-from app.core.config import get_settings
+from app.auth.routes import router as auth_router
+from app.core.body_limit import LimitBodySize
+from app.core.errors import CatchUnexpectedErrors, add_error_handlers
+from app.core.security import CheckOrigin, jwt_secret
+from app.ingest.resume_routes import router as resume_router
 
-settings = get_settings()
 
-app = FastAPI(title="PrepLens API", debug=settings.app_env == "development")
+@asynccontextmanager
+async def check_settings(app: FastAPI) -> AsyncIterator[None]:
+    jwt_secret()  # stop at startup, not at the first login
+    yield
+
+
+app = FastAPI(title="PrepLens API", lifespan=check_settings)
+add_error_handlers(app)
+app.add_middleware(LimitBodySize)
+app.add_middleware(CheckOrigin)
+app.add_middleware(CatchUnexpectedErrors)  # added last, so it wraps everything
+
 api = APIRouter(prefix="/api")
 
 
@@ -14,4 +31,6 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+api.include_router(auth_router)
+api.include_router(resume_router)
 app.include_router(api)

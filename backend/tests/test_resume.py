@@ -39,10 +39,11 @@ def error_code(pdf: bytes) -> str:
     return caught.value.code
 
 
-def test_extracts_text() -> None:
+def test_extracts_text_without_personal_details() -> None:
     text = extract_text(make_pdf())
-    assert text.startswith("Asha Rao\n")
-    assert "Python, FastAPI, PostgreSQL, Docker" in text
+    assert text.startswith("Skills\nPython, FastAPI, PostgreSQL, Docker\nProjects")
+    for private in ("Asha", "98765", "@", "linkedin", "http", "MG Road"):
+        assert private not in text
 
 
 def test_accepts_five_pages_and_rejects_six() -> None:

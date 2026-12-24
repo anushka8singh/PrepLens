@@ -74,12 +74,23 @@ _PROSE_WORDS = 8
 
 
 def remove_personal_details(text: str) -> str:
-    lines = [line.strip() for line in text.splitlines()]
-    lines = [line for line in lines if line]
-    lines = _drop_header(lines)
-    lines = _drop_private_sections(lines)
+    """The full clean-up, for text that comes straight from a PDF.
+
+    Run it only once: on a second run the first lines of the real content could
+    be taken for a header.
+    """
+    return remove_contact_details("\n".join(_drop_header(_non_empty_lines(text))))
+
+
+def remove_contact_details(text: str) -> str:
+    """Everything except the header rule. Safe to run again on clean text."""
+    lines = _drop_private_sections(_non_empty_lines(text))
     lines = _drop_addresses(lines)
     return "\n".join(line for line in map(_clean_line, lines) if line)
+
+
+def _non_empty_lines(text: str) -> list[str]:
+    return [line.strip() for line in text.splitlines() if line.strip()]
 
 
 def _clean_line(line: str) -> str:

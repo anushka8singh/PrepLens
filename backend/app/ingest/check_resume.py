@@ -8,7 +8,6 @@ import argparse
 import sys
 from pathlib import Path
 
-from app.ingest.personal_details import remove_personal_details
 from app.ingest.resume import ResumeError, extract_text, parse_resume
 from app.llm.client import get_llm_client
 from app.llm.errors import LLMError
@@ -24,7 +23,7 @@ def main() -> int:
     try:
         text = extract_text(args.pdf.read_bytes())
         print("--- Text sent to the LLM ---")
-        print(remove_personal_details(text))
+        print(text)
         if args.text_only:
             return 0
         print("\n--- Parsed JSON ---", flush=True)

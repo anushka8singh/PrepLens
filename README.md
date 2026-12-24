@@ -20,6 +20,12 @@ npm --prefix frontend ci
 If you already have a `.env`, skip the first command: it would overwrite your file.
 Add any variables that are new in `.env.example` by hand.
 
+Make a secret for the login cookies and put it in `.env` as `JWT_SECRET`:
+
+```powershell
+py -3.13 -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
 Then put your Gemini API key from [Google AI Studio](https://aistudio.google.com) in `.env`
 as `GEMINI_API_KEY`. To check it with one small real request:
 
@@ -34,6 +40,12 @@ docker compose up -d --wait
 ```
 
 It listens on port 5433, so it does not clash with a Postgres installed on 5432.
+
+Create or update the tables, now and whenever you pull new migrations:
+
+```powershell
+cd backend; .venv\Scripts\python -m alembic upgrade head; cd ..
+```
 
 ### 3. Start the backend (terminal 1)
 
@@ -54,6 +66,7 @@ The API docs are at http://127.0.0.1:8000/docs.
 
 ## Run the tests
 
+The database must be running. The tests use their own database, `preplens_test`.
 From the project root:
 
 ```powershell

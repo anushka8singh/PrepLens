@@ -18,8 +18,19 @@ class Settings(BaseSettings):
     app_env: Literal["development", "production"] = "development"
     # SecretStr keeps the password out of logs and error messages.
     database_url: SecretStr = SecretStr(
-        "postgresql+psycopg://preplens:preplens_local@127.0.0.1:5433/preplens"
+        "postgresql://preplens:preplens_local@127.0.0.1:5433/preplens"
     )
+
+    # Signs the login cookies. The app does not start without it.
+    jwt_secret: SecretStr = SecretStr("")
+    # Websites that may change data. Separate them with commas. Port 8000 is
+    # the backend's own /docs page.
+    allowed_origins: str = (
+        "http://localhost:5173,http://127.0.0.1:5173,"
+        "http://localhost:8000,http://127.0.0.1:8000"
+    )
+    login_max_failures: int = 5
+    login_window_minutes: int = 15
 
     # Empty means "not set": the app still starts, and the LLM client explains
     # what is missing when it is first used.
@@ -28,6 +39,10 @@ class Settings(BaseSettings):
 
     resume_max_mb: int = 5
     resume_max_pages: int = 5
+
+    @property
+    def allowed_origin_list(self) -> list[str]:
+        return [origin.strip() for origin in self.allowed_origins.split(",")]
 
 
 @lru_cache

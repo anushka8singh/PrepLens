@@ -10,7 +10,7 @@ from typing import Any, Literal, Protocol, get_args
 
 from pydantic import BaseModel, Field
 
-from app.ingest.personal_details import remove_personal_details
+from app.ingest.personal_details import remove_contact_details
 from app.interview.text_match import contains_words, words
 from app.llm.client import LLMClient
 from app.llm.prompts import render_prompt
@@ -184,7 +184,7 @@ class ResumeMaterial:
 
     def __init__(self, text: str, parsed: ParsedResume) -> None:
         """`text` comes from extract_text; `parsed` may hold the user's corrections."""
-        self._text = remove_personal_details(text)
+        self._text = remove_contact_details(text)
         self._parsed = parsed
 
     def ask(

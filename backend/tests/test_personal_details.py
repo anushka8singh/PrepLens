@@ -1,6 +1,9 @@
 import pytest
 
-from app.ingest.personal_details import remove_personal_details
+from app.ingest.personal_details import (
+    remove_contact_details,
+    remove_personal_details,
+)
 
 
 def clean(line: str) -> str:
@@ -95,3 +98,15 @@ def test_drops_the_contact_section_of_a_sidebar() -> None:
 
 def test_keeps_all_text_when_there_are_no_known_headings() -> None:
     assert remove_personal_details("Python\nDjango") == "Python\nDjango"
+
+
+def test_cleaning_clean_text_again_changes_nothing() -> None:
+    header = "\n".join(f"Header line {n}" for n in range(12))
+    text = (
+        f"{header}\nSkills\nPython, Socket.io\nContact\nasha@example.com\n"
+        "Projects\nChat app, 2023\nAddress: 12 Lake View, Pune\nEducation\nABC College"
+    )
+    once = remove_personal_details(text)
+    assert "Header line 11" in once
+    assert remove_contact_details(once) == once
+    assert "asha@" not in remove_contact_details(text)

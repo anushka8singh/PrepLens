@@ -1,0 +1,101 @@
+import re
+
+from fastapi import APIRouter, Response
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
+from app.auth.dependencies import COOKIE_NAME, CurrentUser
+from app.auth.limiter import login_limiter
+from app.auth.schemas import (
+    USERNAME_PATTERN,
+    LoginRequest,
+    SignupRequest,
+    UserResponse,
+)
+from app.core.config import get_settings
+from app.core.database import DbSession
+from app.core.errors import AppError
+from app.core.security import (
+    TOKEN_LIFETIME,
+    create_token,
+    hash_password,
+    verify_password,
+)
+from app.models import User
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+@router.post("/signup", status_code=201, response_model=UserResponse)
+def signup(data: SignupRequest, response: Response, db: DbSession) -> User:
+    user = User(
+        username=data.username,
+        email=data.email,
+        password_hash=hash_password(data.password.get_secret_value()),
+        token_version=0,
+    )
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        # The database decides, so two signups at the same moment cannot both win.
+        if "uq_users_username" in str(error.orig):
+            raise AppError(409, "USERNAME_TAKEN", "This username is taken.") from None
+        raise AppError(
+            409, "EMAIL_TAKEN", "An account with this email already exists."
+        ) from None
+    _set_login_cookie(response, user)
+    return user
+
+
+@router.post("/login", response_model=UserResponse)
+def login(data: LoginRequest, response: Response, db: DbSession) -> User:
+    username = data.username.strip().lower()
+    if not login_limiter.start(username):
+        minutes = get_settings().login_window_minutes
+        raise AppError(
+            429,
+            "TOO_MANY_LOGINS",
+            f"Too many failed logins. Please try again in {minutes} minutes.",
+        )
+
+    user = None
+    if re.fullmatch(USERNAME_PATTERN, username):
+        user = db.scalar(select(User).where(User.username == username))
+    password = data.password.get_secret_value()
+    if not verify_password(password, user.password_hash if user else None):
+        raise AppError(401, "WRONG_LOGIN", "Username or password is incorrect.")
+
+    login_limiter.succeeded(username)
+    _set_login_cookie(response, user)
+    return user
+
+
+@router.post("/logout", status_code=204)
+def logout(response: Response) -> None:
+    """Works without a login too, so an expired cookie can always be removed."""
+    response.delete_cookie(COOKIE_NAME, **_cookie_options())
+
+
+@router.get("/me", response_model=UserResponse)
+def me(user: CurrentUser) -> User:
+    return user
+
+
+def _set_login_cookie(response: Response, user: User) -> None:
+    response.set_cookie(
+        COOKIE_NAME,
+        create_token(user.id, user.token_version),
+        max_age=int(TOKEN_LIFETIME.total_seconds()),
+        **_cookie_options(),
+    )
+
+
+def _cookie_options() -> dict:
+    return {
+        "httponly": True,
+        "samesite": "lax",
+        "secure": get_settings().app_env == "production",
+        "path": "/",
+    }

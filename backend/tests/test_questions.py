@@ -3,6 +3,7 @@ from collections.abc import Sequence
 
 import pytest
 
+from app.ingest.personal_details import remove_personal_details
 from app.interview.questions import (
     NotEnoughQuestionsError,
     QuestionDraft,
@@ -14,7 +15,7 @@ from app.interview.questions import (
 from app.llm.fake import FakeLLMClient
 from app.llm.schemas import ParsedResume
 
-RESUME = """Asha Rao
+RESUME = remove_personal_details("""Asha Rao
 +91 98765 43210 | asha@example.com
 Skills
 JavaScript, C++, PostgreSQL
@@ -22,7 +23,7 @@ Projects
 • Library App – REST API with
   JWT login for 200 users
 Experience
-Backend Intern, Acme Labs"""
+Backend Intern, Acme Labs""")
 FACTS = ParsedResume(skills=["PostgreSQL"], projects=[], experience=[], education=[])
 LINE = "Backend Intern, Acme Labs"
 TOPICS = ["projects", "experience", "skills", "cs_fundamentals", "behavioral"]

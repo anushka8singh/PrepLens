@@ -2,11 +2,15 @@
 
 import re
 import unicodedata
+from threading import Lock
 
 import pymupdf
 
 from app.core.config import get_settings
-from app.ingest.personal_details import remove_personal_details
+from app.ingest.personal_details import (
+    remove_contact_details,
+    remove_personal_details,
+)
 from app.llm.client import LLMClient
 from app.llm.prompts import render_prompt
 from app.llm.schemas import ParsedResume
@@ -16,6 +20,10 @@ MIN_TEXT_CHARS = 200
 # MuPDF prints its own warnings to the console. Keep file details out of logs.
 pymupdf.TOOLS.mupdf_display_errors(False)
 pymupdf.TOOLS.mupdf_display_warnings(False)
+
+
+# PyMuPDF must not run in two threads at once, and FastAPI uses many threads.
+_pymupdf_lock = Lock()
 
 
 class ResumeError(Exception):
@@ -28,7 +36,10 @@ class ResumeError(Exception):
 
 
 def extract_text(pdf: bytes) -> str:
-    """Check the PDF and return its text, personal details included."""
+    """Check the PDF and return its text without personal details.
+
+    The original text never leaves this function, so nobody can save it.
+    """
     settings = get_settings()
     if len(pdf) > settings.resume_max_mb * 1024 * 1024:
         raise ResumeError(
@@ -39,7 +50,7 @@ def extract_text(pdf: bytes) -> str:
         raise ResumeError("RESUME_NOT_PDF", "Please upload a PDF file.")
 
     try:
-        with pymupdf.open(stream=pdf, filetype="pdf") as document:
+        with _pymupdf_lock, pymupdf.open(stream=pdf, filetype="pdf") as document:
             if document.needs_pass:
                 raise ResumeError(
                     "RESUME_LOCKED", "This PDF has a password. Please upload one without it."
@@ -62,12 +73,14 @@ def extract_text(pdf: bytes) -> str:
             "Very little text was found. This may be a scanned PDF. "
             "Please upload a text-based one.",
         )
-    return text
+    return remove_personal_details(text)
 
 
 def parse_resume(text: str, llm: LLMClient) -> ParsedResume:
-    """Structure the text from extract_text. Personal details never reach the LLM."""
-    prompt = render_prompt("parse_resume_v1", resume_text=remove_personal_details(text))
+    """Structure the text from extract_text."""
+    # extract_text did this already. This is a second lock on the same door.
+    safe_text = remove_contact_details(text)
+    prompt = render_prompt("parse_resume_v1", resume_text=safe_text)
     return llm.generate_json(prompt, ParsedResume, purpose="parse_resume")
 
 
