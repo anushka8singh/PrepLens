@@ -124,7 +124,7 @@ The first version has eight features.
 
 - **What:** fetch a public repo and split its code into meaningful chunks.
 - **How:** use the GitHub API to get the latest commit and a zip of that commit. Split Python with `ast` and JS/TS with Tree-sitter, by function and class.
-- **Skip:** `node_modules`, `dist`, `build`, lock files, images, minified files, `.env`.
+- **Skip:** `node_modules`, `dist`, `build`, lock files, images, minified files, `.env`, test files.
 - **Limit:** 200 files, 100 KB per file, 800 chunks. Show a clear message for larger repos.
 - **Watch out:** do not repeat the work if the user has already indexed the same commit.
 
@@ -525,7 +525,7 @@ A resume contains personal data, and repo text may be written by strangers. Appl
 | Interviews | 5 per user per day |
 | New repos | 3 per user per day |
 | Resume | 5 MB, 5 pages |
-| Repo | 200 files, 100 KB per file, 800 chunks |
+| Repo | 200 files, 100 KB per file, 800 chunks, 50 MB zip, 200 MB unpacked |
 | Answer | 3,000 characters |
 
 These are starting values. Keep them in `.env` and adjust them to your Gemini limit.

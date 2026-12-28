@@ -33,6 +33,14 @@ as `GEMINI_API_KEY`. To check it with one small real request:
 cd backend; .venv\Scripts\python -m app.llm.check; cd ..
 ```
 
+To read GitHub repos, make a [fine-grained token](https://github.com/settings/personal-access-tokens/new):
+under "Repository access" choose public repositories only, and add no permissions.
+Put it in `.env` as `GITHUB_TOKEN`. To check it, list the files the app would read from a repo:
+
+```powershell
+cd backend; .venv\Scripts\python -m app.ingest.check_repo https://github.com/owner/repo; cd ..
+```
+
 ### 2. Start the database
 
 ```powershell

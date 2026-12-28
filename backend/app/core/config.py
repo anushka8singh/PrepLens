@@ -39,6 +39,13 @@ class Settings(BaseSettings):
     # Empty means no backup: the main model is tried again instead.
     gemini_backup_model: str = ""
 
+    # Empty works too, but GitHub then allows only 60 requests an hour.
+    github_token: SecretStr = SecretStr("")
+    repo_max_files: int = 200
+    repo_max_file_kb: int = 100
+    repo_max_download_mb: int = 50
+    repo_max_unzipped_mb: int = 200
+
     resume_max_mb: int = 5
     resume_max_pages: int = 5
     answer_max_chars: int = 3000
