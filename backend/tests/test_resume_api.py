@@ -9,41 +9,11 @@ from sqlalchemy.orm import Session
 
 from app.ingest import resume_tasks
 from app.llm.errors import LLMConfigError, LLMLimitError
-from app.llm.fake import FakeLLMClient
 from app.llm.schemas import ParsedResume
 from app.models import InterviewSession, Resume
 from tests.test_resume import PARSED, make_pdf
 
 NOT_FOUND = (404, "RESUME_NOT_FOUND")
-
-
-@pytest.fixture
-def llm(open_session: Callable[[], Session], monkeypatch: pytest.MonkeyPatch):
-    """Queue what the LLM answers in the background: llm(PARSED, some_error)."""
-    monkeypatch.setattr(resume_tasks, "new_session", open_session)
-
-    def use(*replies: ParsedResume | Exception) -> FakeLLMClient:
-        fake = FakeLLMClient(*replies)
-        monkeypatch.setattr(resume_tasks, "get_llm_client", lambda: fake)
-        return fake
-
-    return use
-
-
-@pytest.fixture
-def new_user(new_client: Callable[[], TestClient]) -> Callable[[str], TestClient]:
-    def sign_up(name: str) -> TestClient:
-        client = new_client()
-        body = {"username": name, "email": f"{name}@example.com", "password": "12345678"}
-        assert client.post("/api/auth/signup", json=body).status_code == 201
-        return client
-
-    return sign_up
-
-
-@pytest.fixture
-def asha(new_user: Callable[[str], TestClient]) -> TestClient:
-    return new_user("asha")
 
 
 def upload(client: TestClient, pdf: bytes | None = None, name: str = "cv.pdf"):

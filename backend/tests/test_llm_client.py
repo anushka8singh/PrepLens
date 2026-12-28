@@ -212,3 +212,16 @@ def test_fake_client_replays_replies_and_records_calls() -> None:
     with pytest.raises(AssertionError):
         fake.generate_json("p5", City, "fifth")
     assert [call.purpose for call in fake.calls][:2] == ["first", "second"]
+
+
+def test_every_request_is_reported() -> None:
+    gemini = Gemini(fail(503), ok("bad"), ok(GOOD))
+    calls = []
+    gemini.client.reporting_to(calls.append).generate_json(PROMPT, City, "test")
+
+    assert calls == [
+        ("test", "test-model", None, "LLMUnavailableError"),
+        ("test", "test-model", 12, "LLMInvalidOutputError"),
+        ("test", "test-model", 12, "ok"),
+    ]
+    assert gemini.client._on_call is None  # the shared client is not changed

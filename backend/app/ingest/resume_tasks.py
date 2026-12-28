@@ -1,27 +1,23 @@
 """Parse a resume in the background, after the upload request has ended."""
 
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
+from app.core.background import LIMIT_MESSAGE, STUCK_AFTER, STUCK_MESSAGE
 from app.core.database import new_session
 from app.ingest.resume import parse_resume
-from app.llm.client import get_llm_client
 from app.llm.errors import LLMLimitError
+from app.llm.usage import llm_for_user
 from app.models import Resume, ResumeStatus
 
 logger = logging.getLogger(__name__)
 
-# A server restart stops background work without a trace.
-STUCK_AFTER = timedelta(minutes=10)
-
-LIMIT_MESSAGE = "The AI limit is reached. Please try again in a while."
 FAILED_MESSAGE = "We could not read this resume. Please try again."
-STUCK_MESSAGE = "This took too long. Please try again."
 
 
 def run_parsing(resume_id: UUID, started_at: datetime) -> None:
@@ -31,9 +27,9 @@ def run_parsing(resume_id: UUID, started_at: datetime) -> None:
             resume = db.get(Resume, resume_id)
             if resume is None:  # deleted in the meantime
                 return
-            text = resume.raw_text
+            text, user_id = resume.raw_text, resume.user_id
         # No database connection is held during the slow LLM call.
-        parsed = parse_resume(text, get_llm_client())
+        parsed = parse_resume(text, llm_for_user(user_id))
         result = {"status": ResumeStatus.READY, "parsed": parsed.model_dump()}
     except Exception as error:
         # Only the type: the message could hold resume text.

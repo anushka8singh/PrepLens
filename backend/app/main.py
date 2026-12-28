@@ -8,6 +8,8 @@ from app.core.body_limit import LimitBodySize
 from app.core.errors import CatchUnexpectedErrors, add_error_handlers
 from app.core.security import CheckOrigin, jwt_secret
 from app.ingest.resume_routes import router as resume_router
+from app.interview.routes import router as interview_router
+from app.report.routes import router as report_router
 
 
 @asynccontextmanager
@@ -33,4 +35,6 @@ def health() -> dict[str, str]:
 
 api.include_router(auth_router)
 api.include_router(resume_router)
+api.include_router(interview_router)
+api.include_router(report_router)
 app.include_router(api)

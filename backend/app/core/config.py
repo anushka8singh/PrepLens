@@ -39,6 +39,8 @@ class Settings(BaseSettings):
 
     resume_max_mb: int = 5
     resume_max_pages: int = 5
+    answer_max_chars: int = 3000
+    interviews_per_day: int = 5
 
     @property
     def allowed_origin_list(self) -> list[str]:

@@ -4,8 +4,9 @@ import logging
 import random
 import time
 from collections.abc import Callable
+from copy import copy
 from functools import lru_cache
-from typing import Protocol, TypeVar
+from typing import NamedTuple, Protocol, TypeVar
 
 from google import genai
 from google.genai import types
@@ -13,6 +14,7 @@ from google.genai import types
 # The SDK has no public module for the Interactions API errors yet, so
 # google-genai is pinned in requirements.txt. Check this import when upgrading.
 from google.genai._interactions import APIConnectionError, APIError
+from google.genai.interactions import Interaction
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import get_settings
@@ -33,6 +35,15 @@ MAX_TRANSIENT_RETRIES = 2
 MAX_INVALID_OUTPUT_RETRIES = 1
 BASE_DELAY_SECONDS = 1.0
 TIMEOUT_MS = 120_000
+
+
+class LLMCall(NamedTuple):
+    """One request to the provider. `status` is "ok" or the name of the error."""
+
+    purpose: str
+    model: str
+    tokens: int | None
+    status: str
 
 
 class LLMClient(Protocol):
@@ -60,6 +71,7 @@ class GeminiClient:
             raise LLMConfigError("GEMINI_MODEL is not set. Add it to .env.")
         self._model = model
         self._sleep = sleep
+        self._on_call: Callable[[LLMCall], None] | None = None
         self._client = genai.Client(
             api_key=api_key,
             http_options=types.HttpOptions(
@@ -70,30 +82,50 @@ class GeminiClient:
             ),
         )
 
+    def reporting_to(self, on_call: Callable[["LLMCall"], None]) -> "GeminiClient":
+        """The same client, but `on_call` hears about every request."""
+        client = copy(self)
+        client._on_call = on_call
+        return client
+
     def generate_json(self, prompt: str, schema: type[T], purpose: str) -> T:
         # Both budgets cover the whole call, so it sends at most 4 requests.
         transient_retries = 0
         invalid_retries = 0
         while True:
+            tokens = None
             try:
-                text = self._request(prompt, schema, purpose)
-                return parse_output(text, schema)
-            except (LLMLimitError, LLMUnavailableError) as error:
-                if transient_retries == MAX_TRANSIENT_RETRIES:
+                interaction = self._request(prompt, schema)
+                tokens = interaction.usage.total_tokens if interaction.usage else None
+                if interaction.status != "completed":
+                    raise LLMInvalidOutputError(
+                        f"The model did not finish its answer (status: {interaction.status})."
+                    )
+                result = parse_output(interaction.output_text or "", schema)
+            except LLMError as error:
+                self._report(purpose, tokens, type(error).__name__)
+                if isinstance(error, (LLMLimitError, LLMUnavailableError)):
+                    if transient_retries == MAX_TRANSIENT_RETRIES:
+                        raise
+                    delay = BASE_DELAY_SECONDS * 2**transient_retries
+                    transient_retries += 1
+                    self._sleep(delay + random.uniform(0, delay / 2))
+                elif isinstance(error, LLMInvalidOutputError):
+                    if invalid_retries == MAX_INVALID_OUTPUT_RETRIES:
+                        raise
+                    invalid_retries += 1
+                else:
                     raise
-                delay = BASE_DELAY_SECONDS * 2**transient_retries
-                transient_retries += 1
-                self._log_retry(purpose, error)
-                self._sleep(delay + random.uniform(0, delay / 2))
-            except LLMInvalidOutputError as error:
-                if invalid_retries == MAX_INVALID_OUTPUT_RETRIES:
-                    raise
-                invalid_retries += 1
-                self._log_retry(purpose, error)
+                logger.warning(
+                    "LLM retry purpose=%s reason=%s", purpose, type(error).__name__
+                )
+            else:
+                self._report(purpose, tokens, "ok")
+                return result
 
-    def _request(self, prompt: str, schema: type[BaseModel], purpose: str) -> str:
+    def _request(self, prompt: str, schema: type[BaseModel]) -> Interaction:
         try:
-            interaction = self._client.interactions.create(
+            return self._client.interactions.create(
                 model=self._model,
                 input=prompt,
                 response_format={
@@ -109,23 +141,13 @@ class GeminiClient:
             # of the prompt, out of tracebacks.
             raise _to_llm_error(error) from None
 
-        usage = interaction.usage
+    def _report(self, purpose: str, tokens: int | None, status: str) -> None:
         logger.info(
             "LLM call purpose=%s model=%s status=%s tokens=%s",
-            purpose,
-            self._model,
-            interaction.status,
-            usage.total_tokens if usage else None,
-        )
-        if interaction.status != "completed":
-            raise LLMInvalidOutputError(
-                f"The model did not finish its answer (status: {interaction.status})."
-            )
-        return interaction.output_text or ""
-
-    @staticmethod
-    def _log_retry(purpose: str, error: LLMError) -> None:
-        logger.warning("LLM retry purpose=%s reason=%s", purpose, type(error).__name__)
+            purpose, self._model, status, tokens,
+        )  # fmt: skip
+        if self._on_call:
+            self._on_call(LLMCall(purpose, self._model, tokens, status))
 
 
 def parse_output(text: str, schema: type[T]) -> T:
@@ -187,8 +209,13 @@ def _is_invalid_key(error: APIError) -> bool:
     return error.status_code == 400 and "api key" in message.lower()
 
 
+def get_llm_client(on_call: Callable[[LLMCall], None] | None = None) -> LLMClient:
+    client = _shared_client()
+    return client.reporting_to(on_call) if on_call else client
+
+
 @lru_cache
-def get_llm_client() -> LLMClient:
+def _shared_client() -> GeminiClient:
     settings = get_settings()
     return GeminiClient(
         api_key=settings.gemini_api_key.get_secret_value(),

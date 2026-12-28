@@ -14,12 +14,16 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
+from pydantic import BaseModel
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.auth.limiter import login_limiter
 from app.core.database import database_url, get_db
+from app.ingest import resume_tasks
+from app.interview import tasks as interview_tasks
+from app.llm.fake import FakeLLMClient
 from app.main import app
 
 ALEMBIC_INI = Path(__file__).parents[1] / "alembic.ini"
@@ -38,7 +42,8 @@ def migrate(engine: Engine, revision: str) -> None:
 def empty_engine() -> Iterator[Engine]:
     """A new, empty database on the local Postgres. Never the one the app uses."""
     app_url = database_url()
-    name = f"{app_url.database}_test"
+    # A suffix lets two test runs work side by side, each with its own database.
+    name = f"{app_url.database}_test{os.environ.get('TEST_DB_SUFFIX', '')}"
     admin = create_engine(app_url, isolation_level="AUTOCOMMIT")
     try:
         with admin.connect() as connection:
@@ -104,3 +109,34 @@ def new_client(
 @pytest.fixture
 def client(new_client: Callable[[], TestClient]) -> TestClient:
     return new_client()
+
+
+@pytest.fixture
+def new_user(new_client: Callable[[], TestClient]) -> Callable[[str], TestClient]:
+    def sign_up(name: str) -> TestClient:
+        client = new_client()
+        body = {"username": name, "email": f"{name}@example.com", "password": "12345678"}
+        assert client.post("/api/auth/signup", json=body).status_code == 201
+        return client
+
+    return sign_up
+
+
+@pytest.fixture
+def asha(new_user: Callable[[str], TestClient]) -> TestClient:
+    return new_user("asha")
+
+
+@pytest.fixture
+def llm(open_session: Callable[[], Session], monkeypatch: pytest.MonkeyPatch):
+    """Queue what the LLM answers in the background: llm(PARSED, some_error)."""
+    for module in (resume_tasks, interview_tasks):
+        monkeypatch.setattr(module, "new_session", open_session)
+
+    def use(*replies: BaseModel | Exception) -> FakeLLMClient:
+        fake = FakeLLMClient(*replies)
+        for module in (resume_tasks, interview_tasks):
+            monkeypatch.setattr(module, "llm_for_user", lambda *ids: fake)
+        return fake
+
+    return use

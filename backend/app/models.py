@@ -132,6 +132,8 @@ class InterviewSession(Base):
         ForeignKey("repos.id", ondelete="SET NULL"), index=True
     )
     status: Mapped[str] = mapped_column(default=SessionStatus.GENERATING)
+    # Set again by a submit or retry. Used to find work that is stuck.
+    processing_started_at: Mapped[datetime] = mapped_column(server_default=func.now())
     question_count: Mapped[int]
     score: Mapped[float | None]
     submitted_at: Mapped[datetime | None]
@@ -197,6 +199,9 @@ class LLMUsage(Base):
     __table_args__ = (Index(None, "user_id", "created_at"),)
 
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    # Not a foreign key: it stays after the interview is deleted, so deleting
+    # interviews does not reset the daily limit.
+    interview_id: Mapped[UUID | None]
     purpose: Mapped[str]
     model: Mapped[str]
     tokens: Mapped[int | None]

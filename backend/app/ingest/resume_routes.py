@@ -44,7 +44,7 @@ def upload_resume(
 
 @router.get("/{resume_id}", response_model=ResumeResponse)
 def get_resume(resume_id: UUID, user: CurrentUser, db: DbSession) -> Resume:
-    resume = _own_resume(db, user, resume_id)
+    resume = get_own_resume(db, user, resume_id)
     fail_if_stuck(db, resume)
     return resume
 
@@ -53,7 +53,7 @@ def get_resume(resume_id: UUID, user: CurrentUser, db: DbSession) -> Resume:
 def update_resume(
     resume_id: UUID, changes: ResumeUpdate, user: CurrentUser, db: DbSession
 ) -> Resume:
-    resume = _own_resume(db, user, resume_id, lock=True)
+    resume = get_own_resume(db, user, resume_id, lock=True)
     if resume.status != ResumeStatus.READY:
         raise AppError(409, "RESUME_NOT_READY", "This resume is not ready yet.")
     # A new dict: SQLAlchemy does not notice changes inside the old one.
@@ -66,9 +66,9 @@ def update_resume(
 def retry_resume(
     resume_id: UUID, user: CurrentUser, db: DbSession, tasks: BackgroundTasks
 ) -> Resume:
-    fail_if_stuck(db, _own_resume(db, user, resume_id))
+    fail_if_stuck(db, get_own_resume(db, user, resume_id))
     # The lock makes a double click start the work only once.
-    resume = _own_resume(db, user, resume_id, lock=True)
+    resume = get_own_resume(db, user, resume_id, lock=True)
     if resume.status != ResumeStatus.FAILED:
         raise AppError(409, "CANNOT_RETRY", "Only a failed resume can be retried.")
     resume.status = ResumeStatus.PROCESSING
@@ -81,11 +81,11 @@ def retry_resume(
 
 @router.delete("/{resume_id}", status_code=204)
 def delete_resume(resume_id: UUID, user: CurrentUser, db: DbSession) -> None:
-    db.delete(_own_resume(db, user, resume_id))
+    db.delete(get_own_resume(db, user, resume_id))
     db.commit()
 
 
-def _own_resume(
+def get_own_resume(
     db: DbSession, user: User, resume_id: UUID, *, lock: bool = False
 ) -> Resume:
     """Someone else's resume gives the same 404 as one that does not exist."""
