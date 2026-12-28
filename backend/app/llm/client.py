@@ -34,7 +34,8 @@ T = TypeVar("T", bound=BaseModel)
 MAX_TRANSIENT_RETRIES = 2
 MAX_INVALID_OUTPUT_RETRIES = 1
 BASE_DELAY_SECONDS = 1.0
-TIMEOUT_MS = 120_000
+# For one request. A stuck model must not keep the user waiting for minutes.
+TIMEOUT_MS = 60_000
 
 
 class LLMCall(NamedTuple):
@@ -62,6 +63,7 @@ class GeminiClient:
         api_key: str,
         model: str,
         *,
+        backup_model: str = "",
         sleep: Callable[[float], None] = time.sleep,
         client_args: dict | None = None,
     ) -> None:
@@ -70,6 +72,8 @@ class GeminiClient:
         if not model:
             raise LLMConfigError("GEMINI_MODEL is not set. Add it to .env.")
         self._model = model
+        # Used when the main model is busy, too slow or over its limit.
+        self._backup_model = backup_model or model
         self._sleep = sleep
         self._on_call: Callable[[LLMCall], None] | None = None
         self._client = genai.Client(
@@ -90,12 +94,13 @@ class GeminiClient:
 
     def generate_json(self, prompt: str, schema: type[T], purpose: str) -> T:
         # Both budgets cover the whole call, so it sends at most 4 requests.
+        model = self._model
         transient_retries = 0
         invalid_retries = 0
         while True:
             tokens = None
             try:
-                interaction = self._request(prompt, schema)
+                interaction = self._request(model, prompt, schema)
                 tokens = interaction.usage.total_tokens if interaction.usage else None
                 if interaction.status != "completed":
                     raise LLMInvalidOutputError(
@@ -103,13 +108,17 @@ class GeminiClient:
                     )
                 result = parse_output(interaction.output_text or "", schema)
             except LLMError as error:
-                self._report(purpose, tokens, type(error).__name__)
+                self._report(purpose, model, tokens, type(error).__name__)
                 if isinstance(error, (LLMLimitError, LLMUnavailableError)):
                     if transient_retries == MAX_TRANSIENT_RETRIES:
                         raise
-                    delay = BASE_DELAY_SECONDS * 2**transient_retries
+                    if model != self._backup_model:
+                        # Another model: no reason to wait first.
+                        model = self._backup_model
+                    else:
+                        delay = BASE_DELAY_SECONDS * 2**transient_retries
+                        self._sleep(delay + random.uniform(0, delay / 2))
                     transient_retries += 1
-                    self._sleep(delay + random.uniform(0, delay / 2))
                 elif isinstance(error, LLMInvalidOutputError):
                     if invalid_retries == MAX_INVALID_OUTPUT_RETRIES:
                         raise
@@ -117,16 +126,19 @@ class GeminiClient:
                 else:
                     raise
                 logger.warning(
-                    "LLM retry purpose=%s reason=%s", purpose, type(error).__name__
-                )
+                    "LLM retry purpose=%s reason=%s next_model=%s",
+                    purpose, type(error).__name__, model,
+                )  # fmt: skip
             else:
-                self._report(purpose, tokens, "ok")
+                self._report(purpose, model, tokens, "ok")
                 return result
 
-    def _request(self, prompt: str, schema: type[BaseModel]) -> Interaction:
+    def _request(
+        self, model: str, prompt: str, schema: type[BaseModel]
+    ) -> Interaction:
         try:
             return self._client.interactions.create(
-                model=self._model,
+                model=model,
                 input=prompt,
                 response_format={
                     "type": "text",
@@ -141,13 +153,15 @@ class GeminiClient:
             # of the prompt, out of tracebacks.
             raise _to_llm_error(error) from None
 
-    def _report(self, purpose: str, tokens: int | None, status: str) -> None:
+    def _report(
+        self, purpose: str, model: str, tokens: int | None, status: str
+    ) -> None:
         logger.info(
             "LLM call purpose=%s model=%s status=%s tokens=%s",
-            purpose, self._model, status, tokens,
+            purpose, model, status, tokens,
         )  # fmt: skip
         if self._on_call:
-            self._on_call(LLMCall(purpose, self._model, tokens, status))
+            self._on_call(LLMCall(purpose, model, tokens, status))
 
 
 def parse_output(text: str, schema: type[T]) -> T:
@@ -179,7 +193,8 @@ def _to_llm_error(error: APIError) -> LLMError:
         )
     if status == 404:
         return LLMConfigError(
-            f"Gemini model not found ({detail}). Check GEMINI_MODEL in .env."
+            f"Gemini model not found ({detail}). "
+            "Check GEMINI_MODEL and GEMINI_BACKUP_MODEL in .env."
         )
     return LLMRequestError(f"Gemini rejected the request ({detail}).")
 
@@ -220,4 +235,5 @@ def _shared_client() -> GeminiClient:
     return GeminiClient(
         api_key=settings.gemini_api_key.get_secret_value(),
         model=settings.gemini_model,
+        backup_model=settings.gemini_backup_model,
     )

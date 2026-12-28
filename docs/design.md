@@ -377,7 +377,8 @@ A resume is short, so its full text is sent at once (after personal details are 
 
 - The whole app generates text only through `generate_json(prompt, schema, purpose)` in `llm/client.py`. This makes it easy to switch from Gemini to Groq. Embedding calls live in `retrieval/embeddings.py`.
 - Validate output with Pydantic. Retry once on invalid JSON, then return a clear error.
-- On `429` (limit reached), wait and retry twice, then use Groq. Groq has a small token limit, so large repo prompts may fail there.
+- One request may take 60 seconds. When the main model is busy (`5xx`), too slow or over its limit (`429`), use the backup Gemini model (`GEMINI_BACKUP_MODEL`) for the rest of the call, at most 2 retries in all.
+- If `429` still comes after the retries, use Groq. Groq has a small token limit, so large repo prompts may fail there.
 - Keep prompts in separate, versioned files such as `grade_v1.md`.
 - `grade_answers()` takes a list of answers. Follow-ups will later pass a list with one answer.
 

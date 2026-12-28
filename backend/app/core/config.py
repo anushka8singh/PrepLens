@@ -36,6 +36,8 @@ class Settings(BaseSettings):
     # what is missing when it is first used.
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = ""
+    # Empty means no backup: the main model is tried again instead.
+    gemini_backup_model: str = ""
 
     resume_max_mb: int = 5
     resume_max_pages: int = 5

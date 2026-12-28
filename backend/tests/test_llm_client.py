@@ -1,5 +1,6 @@
 import json
 import logging
+from copy import copy
 
 import httpx2
 import pytest
@@ -92,6 +93,15 @@ class Gemini:
     def run(self) -> City:
         return self.client.generate_json(PROMPT, City, purpose="test")
 
+    def run_with_backup(self) -> City:
+        client = copy(self.client)
+        client._backup_model = "backup-model"
+        return client.generate_json(PROMPT, City, purpose="test")
+
+    @property
+    def models(self) -> list[str]:
+        return [json.loads(request.content)["model"] for request in self.requests]
+
 
 def test_returns_validated_object_and_sends_the_right_request() -> None:
     gemini = Gemini(ok(GOOD))
@@ -152,6 +162,46 @@ def test_network_error_is_retried() -> None:
     gemini = Gemini(httpx2.ConnectError("no network"), ok(GOOD))
 
     assert gemini.run() == City(name="Delhi")
+
+
+@pytest.mark.parametrize(
+    "problem", [fail(503), fail(429), httpx2.ReadTimeout("too slow")]
+)
+def test_backup_model_answers_at_once_when_the_main_one_cannot(
+    problem: httpx2.Response | Exception,
+) -> None:
+    gemini = Gemini(problem, ok(GOOD))
+
+    assert gemini.run_with_backup() == City(name="Delhi")
+    assert gemini.models == ["test-model", "backup-model"]
+    assert gemini.sleeps == []
+
+
+def test_backup_model_is_used_for_the_rest_of_the_call() -> None:
+    gemini = Gemini(fail(503), ok("bad"), fail(503), ok(GOOD))
+
+    assert gemini.run_with_backup() == City(name="Delhi")
+    assert gemini.models == ["test-model"] + ["backup-model"] * 3
+    assert len(gemini.sleeps) == 1
+
+
+def test_both_models_down_gives_up_after_three_requests() -> None:
+    gemini = Gemini(*[fail(503) for _ in range(3)])
+
+    with pytest.raises(LLMUnavailableError):
+        gemini.run_with_backup()
+    assert len(gemini.requests) == 3
+
+
+@pytest.mark.parametrize("reply", [ok(GOOD), fail(400), fail(401)])
+def test_backup_model_is_not_used_without_need(reply: httpx2.Response) -> None:
+    gemini = Gemini(reply)
+
+    try:
+        gemini.run_with_backup()
+    except (LLMConfigError, LLMRequestError):
+        pass
+    assert gemini.models == ["test-model"]
 
 
 def test_both_retry_kinds_together_stay_within_four_requests() -> None:
