@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     repo_max_file_kb: int = 100
     repo_max_download_mb: int = 50
     repo_max_unzipped_mb: int = 200
+    repo_max_chunks: int = 800
 
     resume_max_mb: int = 5
     resume_max_pages: int = 5
