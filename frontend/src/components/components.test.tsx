@@ -1,5 +1,4 @@
 import { render, screen } from '@testing-library/react'
-import { expect, test } from 'vitest'
 
 import { Button } from './Button'
 import { Input } from './Input'

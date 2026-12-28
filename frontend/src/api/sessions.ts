@@ -29,5 +29,28 @@ export type TopicStats = {
 export const listSessions = (signal?: AbortSignal) =>
   api.get<Session[]>('/sessions', { signal })
 
+export const getSession = (id: string, signal?: AbortSignal) =>
+  api.get<Session>(`/sessions/${id}`, { signal })
+
+export const createSession = (data: {
+  type: Session['type']
+  source_id: string
+  question_count: number
+}) => api.post<{ id: string; status: SessionStatus }>('/sessions', data)
+
+export const retrySession = (id: string) =>
+  api.post<{ id: string; status: SessionStatus }>(`/sessions/${id}/retry`)
+
+/** The server is making questions or grading, so ask again soon. */
+export const isWorking = ({ status }: Session) =>
+  status === 'generating' || status === 'grading'
+
+/** Everything after a submit is on the report page, everything before it on the interview page. */
+export const isSubmitted = ({ status, answered, question_count }: Session) =>
+  status === 'grading' ||
+  status === 'completed' ||
+  // A submit saves an answer for every question, so this one failed in grading.
+  (status === 'failed' && answered === question_count)
+
 export const getTopicStats = (signal?: AbortSignal) =>
   api.get<TopicStats[]>('/stats/topics', { signal })

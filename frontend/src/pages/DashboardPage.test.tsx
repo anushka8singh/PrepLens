@@ -1,5 +1,4 @@
 import { fireEvent, screen } from '@testing-library/react'
-import { expect, test } from 'vitest'
 
 import type { Session } from '../api/sessions'
 import { apiError, json, loggedIn, open } from '../test-app'

@@ -11,7 +11,9 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
-    // With globals on, Testing Library clears the page after each test.
+    // Tests use the global test, expect and vi, and do not import them. An
+    // import fails on Windows in a terminal whose path starts with a small "c:".
+    // Testing Library also needs the globals to clear the page after each test.
     globals: true,
     unstubGlobals: true,
   },

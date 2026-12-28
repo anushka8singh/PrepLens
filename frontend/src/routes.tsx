@@ -3,12 +3,15 @@ import type { RouteObject } from 'react-router'
 import { GuestOnly } from './components/GuestOnly'
 import { Layout } from './components/Layout'
 import { RequireLogin } from './components/RequireLogin'
+import { ConfirmPage } from './pages/ConfirmPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { ErrorPage } from './pages/ErrorPage'
+import { InterviewPage } from './pages/InterviewPage'
 import { LandingPage } from './pages/LandingPage'
 import { LoginPage } from './pages/LoginPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 import { SignupPage } from './pages/SignupPage'
+import { UploadPage } from './pages/UploadPage'
 
 /** Every screen from "User flow and screens" in docs/design.md. */
 export const routes: RouteObject[] = [
@@ -60,22 +63,17 @@ export const routes: RouteObject[] = [
             element: <Layout />,
             children: [
               { path: '/dashboard', element: <DashboardPage /> },
-              {
-                path: '/new/resume',
-                element: <PlaceholderPage title="Resume interview" />,
-              },
+              { path: '/new/resume', element: <UploadPage /> },
               {
                 path: '/new/project',
                 element: <PlaceholderPage title="Project interview" />,
               },
+              { path: '/new/resume/:id/confirm', element: <ConfirmPage /> },
               {
-                path: '/new/:type/:id/confirm',
+                path: '/new/project/:id/confirm',
                 element: <PlaceholderPage title="Confirm details" />,
               },
-              {
-                path: '/interview/:sessionId',
-                element: <PlaceholderPage title="Interview" />,
-              },
+              { path: '/interview/:sessionId', element: <InterviewPage /> },
               {
                 path: '/interview/:sessionId/report',
                 element: <PlaceholderPage title="Report" />,

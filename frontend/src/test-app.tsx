@@ -2,7 +2,6 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import { createMemoryRouter, type RouteObject } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { vi } from 'vitest'
 
 import { createQueryClient } from './api/queryClient'
 import { routes } from './routes'
@@ -39,11 +38,11 @@ export function open(path: string, answers: Answers, used: RouteObject[] = route
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
-  /** The JSON bodies sent to one endpoint. */
+  /** The bodies sent to one endpoint. */
   const sent = (key: string) =>
     fetchMock.mock.calls
       .filter(([url, init]) => `${init.method} ${url.replace('/api', '')}` === key)
-      .map(([, init]) => (init.body ? JSON.parse(init.body as string) : undefined))
+      .map(([, init]) => (typeof init.body === 'string' ? JSON.parse(init.body) : init.body))
   return { router, sent }
 }
 

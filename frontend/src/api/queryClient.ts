@@ -4,6 +4,9 @@ import { ApiError } from './client'
 
 export const CURRENT_USER_KEY = ['current-user']
 
+/** How often to ask for the status of slow work. */
+export const POLL_MS = 2000
+
 export function createQueryClient(): QueryClient {
   // If the login ends while the app is open, any request can be the first to
   // notice. Clearing the user here makes RequireLogin show the login page.

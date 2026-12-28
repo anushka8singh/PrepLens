@@ -1,12 +1,48 @@
-import { useId, type ComponentProps } from 'react'
+import { useId, type ComponentProps, type ReactNode } from 'react'
 
-type Props = Omit<ComponentProps<'input'>, 'id' | 'className'> & {
-  label: string
-  hint?: string
-  error?: string
+type FieldProps = { label: string; hint?: string; error?: string }
+
+const look =
+  'min-h-11 w-full rounded-control border border-muted bg-surface px-3.5 aria-invalid:border-2 aria-invalid:border-danger'
+
+type InputProps = Omit<ComponentProps<'input'>, 'id' | 'className'> & FieldProps
+
+export function Input({ label, hint, error, ...rest }: InputProps) {
+  return (
+    <Field label={label} hint={hint} error={error}>
+      {(link) => (
+        <input
+          className={`${look} file:mr-3 file:cursor-pointer file:rounded-control file:bg-accent-soft file:px-3 file:py-1.5 file:font-semibold file:text-accent ${rest.type === 'file' ? 'py-2 pl-2!' : ''}`}
+          {...link}
+          {...rest}
+        />
+      )}
+    </Field>
+  )
 }
 
-export function Input({ label, hint, error, ...rest }: Props) {
+type TextareaProps = Omit<ComponentProps<'textarea'>, 'id' | 'className'> & FieldProps
+
+/** Grows with its text where the browser can do that. */
+export function Textarea({ label, hint, error, ...rest }: TextareaProps) {
+  return (
+    <Field label={label} hint={hint} error={error}>
+      {(link) => (
+        <textarea className={`${look} field-sizing-content py-2.5`} rows={3} {...link} {...rest} />
+      )}
+    </Field>
+  )
+}
+
+type Link = { id: string; 'aria-invalid'?: true; 'aria-describedby'?: string }
+
+/** The label above and the hint or error below, linked for screen readers. */
+function Field({
+  label,
+  hint,
+  error,
+  children,
+}: FieldProps & { children: (link: Link) => ReactNode }) {
   const id = useId()
   const note = error ?? hint
 
@@ -15,13 +51,11 @@ export function Input({ label, hint, error, ...rest }: Props) {
       <label htmlFor={id} className="font-semibold">
         {label}
       </label>
-      <input
-        id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={note ? `${id}-note` : undefined}
-        className="min-h-11 w-full rounded-control border border-muted bg-surface px-3.5 aria-invalid:border-2 aria-invalid:border-danger"
-        {...rest}
-      />
+      {children({
+        id,
+        'aria-invalid': error ? true : undefined,
+        'aria-describedby': note ? `${id}-note` : undefined,
+      })}
       {note && (
         <p id={`${id}-note`} className={error ? 'text-danger' : 'text-muted'}>
           {note}

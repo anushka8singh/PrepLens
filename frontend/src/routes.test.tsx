@@ -1,19 +1,24 @@
 import { useQuery } from '@tanstack/react-query'
 import { fireEvent, screen } from '@testing-library/react'
-import { expect, test } from 'vitest'
 
 import { api } from './api/client'
 import { RequireLogin } from './components/RequireLogin'
-import { heading, json, loggedIn, notLoggedIn, open } from './test-app'
+import { apiError, heading, json, loggedIn, notLoggedIn, open } from './test-app'
 
-const asUser = { 'GET /auth/me': loggedIn, 'GET /sessions': json([]) }
+const asUser = {
+  'GET /auth/me': loggedIn,
+  'GET /sessions': json([]),
+  'GET /resumes/7': apiError(500, 'SERVER_ERROR'),
+  'GET /sessions/7': apiError(500, 'SERVER_ERROR'),
+}
 const asGuest = { 'GET /auth/me': notLoggedIn }
 
 const PRIVATE = [
   ['/dashboard', 'Start an interview'],
-  ['/new/resume', 'Resume interview'],
+  ['/new/resume', 'Upload your resume'],
   ['/new/project', 'Project interview'],
-  ['/new/resume/7/confirm', 'Confirm details'],
+  ['/new/resume/7/confirm', 'Check your details'],
+  ['/new/project/7/confirm', 'Confirm details'],
   ['/interview/7', 'Interview'],
   ['/interview/7/report', 'Report'],
   ['/settings', 'Settings'],

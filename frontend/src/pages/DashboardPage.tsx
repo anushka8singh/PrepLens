@@ -2,8 +2,11 @@ import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 
+import { POLL_MS } from '../api/queryClient'
 import {
   getTopicStats,
+  isSubmitted,
+  isWorking,
   listSessions,
   type Session,
   type TopicStats,
@@ -13,10 +16,6 @@ import { Card } from '../components/Card'
 import { HowItWorks } from '../components/HowItWorks'
 import { LoadError } from '../components/LoadError'
 import { topicName } from '../topics'
-
-const POLL_MS = 2000
-
-const isWorking = ({ status }: Session) => status === 'generating' || status === 'grading'
 
 export function DashboardPage() {
   const sessions = useQuery({
@@ -128,7 +127,7 @@ function SessionRow({ session }: { session: Session }) {
   return (
     <li>
       <Link
-        to={sessionPath(session)}
+        to={`/interview/${session.id}${isSubmitted(session) ? '/report' : ''}`}
         className="group flex min-h-16 items-center justify-between gap-4 py-2"
       >
         <span className="shrink-0">
@@ -141,16 +140,6 @@ function SessionRow({ session }: { session: Session }) {
       </Link>
     </li>
   )
-}
-
-/** Everything after a submit is on the report page, everything before it on the interview page. */
-function sessionPath({ id, status, answered, question_count }: Session): string {
-  const submitted =
-    status === 'grading' ||
-    status === 'completed' ||
-    // A submit saves an answer for every question, so this one failed in grading.
-    (status === 'failed' && answered === question_count)
-  return submitted ? `/interview/${id}/report` : `/interview/${id}`
 }
 
 function SessionState({ session }: { session: Session }) {

@@ -1,5 +1,6 @@
-import { useEffect, useRef, type FormEvent, type ReactNode } from 'react'
+import { useRef, type FormEvent, type ReactNode } from 'react'
 
+import { useFocusInvalid } from '../hooks/useFocusInvalid'
 import { Button } from './Button'
 import { Card } from './Card'
 import { StatusMessage } from './StatusMessage'
@@ -23,9 +24,7 @@ export function AuthForm(props: Props) {
   const { title, submitText, busyText, busy, failure, formError, onSubmit, children, footer } = props
   const form = useRef<HTMLFormElement>(null)
 
-  useEffect(() => {
-    if (failure) form.current?.querySelector<HTMLInputElement>('[aria-invalid]')?.focus()
-  }, [failure])
+  useFocusInvalid(form, failure)
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

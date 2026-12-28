@@ -17,6 +17,10 @@ export class ApiError extends Error {
   }
 }
 
+/** The thing does not exist or belongs to someone else. 422: the id in the address is not an id. */
+export const isMissing = (error: unknown): boolean =>
+  error instanceof ApiError && (error.status === 404 || error.status === 422)
+
 type Options = { signal?: AbortSignal }
 
 async function request<T>(
