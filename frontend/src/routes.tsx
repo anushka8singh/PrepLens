@@ -10,6 +10,7 @@ import { InterviewPage } from './pages/InterviewPage'
 import { LandingPage } from './pages/LandingPage'
 import { LoginPage } from './pages/LoginPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
+import { ReportPage } from './pages/ReportPage'
 import { SignupPage } from './pages/SignupPage'
 import { UploadPage } from './pages/UploadPage'
 
@@ -74,10 +75,7 @@ export const routes: RouteObject[] = [
                 element: <PlaceholderPage title="Confirm details" />,
               },
               { path: '/interview/:sessionId', element: <InterviewPage /> },
-              {
-                path: '/interview/:sessionId/report',
-                element: <PlaceholderPage title="Report" />,
-              },
+              { path: '/interview/:sessionId/report', element: <ReportPage /> },
               {
                 path: '/settings',
                 element: <PlaceholderPage title="Settings" />,

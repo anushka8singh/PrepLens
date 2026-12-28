@@ -15,6 +15,7 @@ import { ButtonLink } from '../components/Button'
 import { Card } from '../components/Card'
 import { HowItWorks } from '../components/HowItWorks'
 import { LoadError } from '../components/LoadError'
+import { formatDate } from '../format'
 import { topicName } from '../topics'
 
 export function DashboardPage() {
@@ -118,11 +119,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function SessionRow({ session }: { session: Session }) {
   const name = session.type === 'resume' ? 'Resume interview' : 'Project interview'
-  const date = new Date(session.created_at).toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  })
 
   return (
     <li>
@@ -133,7 +129,7 @@ function SessionRow({ session }: { session: Session }) {
         <span className="shrink-0">
           <span className="block font-semibold group-hover:underline">{name}</span>
           <time dateTime={session.created_at} className="text-muted">
-            {date}
+            {formatDate(session.created_at)}
           </time>
         </span>
         <SessionState session={session} />

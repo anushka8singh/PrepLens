@@ -211,7 +211,7 @@ test('Submit saves the last answer and opens the report', async () => {
   await heading('Question text 3')
   type('Third')
   press('Submit')
-  await heading('Report')
+  await heading('Your report')
   expect(router.state.location.pathname).toBe('/interview/s1/report')
   expect(saved).toEqual(['First', 'Second', 'Third'])
 })
@@ -232,7 +232,7 @@ test('warns about empty answers and goes back to the first one', async () => {
   press('Submit')
   await heading('Question 3 has no answer')
   press('Submit anyway')
-  await heading('Report')
+  await heading('Your report')
   expect(sent('POST /sessions/s1/submit')).toHaveLength(1)
 })
 
@@ -246,7 +246,7 @@ test('Submit also saves a change that was left behind on another question', asyn
   start()
   await heading('Question text 3')
   press('Submit')
-  await heading('Report')
+  await heading('Your report')
   expect(saved[0]).toBe('First, but better')
 })
 
@@ -258,7 +258,7 @@ test('a submit in another tab opens the report', async () => {
   answers['GET /sessions/s1'] = json({ id: 's1', status: 'grading', question_count: 3, answered: 3 })
   type('Too late')
   press('Next')
-  await heading('Report')
+  await heading('Your report')
 })
 
 test('logout removes unsaved text from the browser', async () => {

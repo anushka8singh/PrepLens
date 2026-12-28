@@ -277,6 +277,6 @@ test('a submitted interview opens its report', async () => {
     '/interview/s1',
     user({ 'GET /sessions/s1': json(session({ status: 'completed', answered: 7, score: 50 })) }),
   )
-  await heading('Report')
+  await heading('Your report')
   expect(router.state.location.pathname).toBe('/interview/s1/report')
 })

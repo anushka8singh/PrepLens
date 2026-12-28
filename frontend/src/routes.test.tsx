@@ -20,7 +20,7 @@ const PRIVATE = [
   ['/new/resume/7/confirm', 'Check your details'],
   ['/new/project/7/confirm', 'Confirm details'],
   ['/interview/7', 'Interview'],
-  ['/interview/7/report', 'Report'],
+  ['/interview/7/report', 'Your report'],
   ['/settings', 'Settings'],
 ]
 

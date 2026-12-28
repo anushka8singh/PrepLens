@@ -1,31 +1,19 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate, useParams } from 'react-router'
 
 import { isMissing } from '../api/client'
-import { POLL_MS } from '../api/queryClient'
-import { getSession, isSubmitted, isWorking, retrySession } from '../api/sessions'
+import { isSubmitted } from '../api/sessions'
 import { ButtonLink } from '../components/Button'
 import { LoadError } from '../components/LoadError'
 import { Waiting } from '../components/Waiting'
 import { WorkFailed } from '../components/WorkFailed'
+import { useSession } from '../hooks/useSession'
 import { ErrorPage } from './ErrorPage'
 import { QuestionScreen } from './QuestionScreen'
 
 /** Waits until the questions are made, then shows them. */
 export function InterviewPage() {
   const id = useParams().sessionId!
-  const client = useQueryClient()
-  const { data: session, error, refetch } = useQuery({
-    queryKey: ['session', id],
-    queryFn: ({ signal }) => getSession(id, signal),
-    refetchInterval: ({ state }) =>
-      state.data && isWorking(state.data) && !isMissing(state.error) ? POLL_MS : false,
-  })
-  const retry = useMutation({
-    mutationFn: () => retrySession(id),
-    // Also after an error: another tab may have started the work already.
-    onSettled: () => client.invalidateQueries({ queryKey: ['session', id] }),
-  })
+  const { session, error, refetch, retry } = useSession(id)
 
   if (isMissing(error)) {
     return <ErrorPage title="Interview not found" message="It may have been deleted." />

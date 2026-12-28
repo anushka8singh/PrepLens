@@ -1,0 +1,61 @@
+import { expect, test } from '@playwright/test'
+
+// The answers of the fake LLM are in backend/tests/e2e_server.py.
+const ANSWER = 'I used an index, so the search was faster.'
+
+test('a new user gets from signup to the report', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Create an account' }).click()
+  await page.getByLabel('Username').fill('asha')
+  await page.getByLabel('Email').fill('asha@example.com')
+  await page.getByLabel('Password').fill('a made-up password')
+  await page.getByRole('button', { name: 'Sign up' }).click()
+
+  await expect(page.getByText('You have no interviews yet.')).toBeVisible()
+  await page.getByRole('link', { name: 'Start' }).click()
+
+  await page.getByLabel('Resume', { exact: true }).setInputFiles('e2e/resume.pdf')
+  await page.getByRole('checkbox').check()
+  await page.getByRole('button', { name: 'Upload resume' }).click()
+
+  await expect(page.getByLabel('Skills')).toHaveValue('Python, SQL')
+  await page.getByLabel('Skills').fill('Python, SQL, Docker')
+  await page.getByRole('radio', { name: '6' }).check()
+  await page.getByRole('button', { name: 'Start interview' }).click()
+
+  // Answer five questions and leave the last one empty.
+  for (let n = 1; n <= 5; n++) {
+    await expect(page.getByText(`Question ${n} / 6`)).toBeVisible()
+    await page.getByLabel('Your answer').fill(ANSWER)
+    await page.getByRole('button', { name: 'Next' }).click()
+  }
+  await expect(page.getByText('Question 6 / 6')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Previous' }).click()
+  await expect(page.getByText('Question 5 / 6')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Question 5 / 6')).toBeVisible()
+  await expect(page.getByLabel('Your answer')).toHaveValue(ANSWER)
+  await page.getByRole('button', { name: 'Next' }).click()
+
+  await page.getByRole('button', { name: 'Submit' }).click()
+  await expect(page.getByRole('heading', { name: 'Question 6 has no answer' })).toBeVisible()
+  await page.getByRole('button', { name: 'Submit anyway' }).click()
+
+  // Five answers with 1 covered, 1 partial and 1 missing point: 5 x 50% / 6.
+  await expect(page.getByText('42%')).toBeVisible()
+  const first = page.getByRole('article').first()
+  await expect(first).toContainText('Covered: Names the idea')
+  await expect(first).toContainText('Partly covered: Gives a reason')
+  await expect(first).toContainText('Missing: Names a limit')
+  await expect(first).toContainText('A made-up sample answer.')
+  await first.getByRole('button', { name: 'I disagree' }).click()
+  await expect(first).toContainText('You disagreed with this grading.')
+
+  await page.getByRole('link', { name: 'Back to the dashboard' }).click()
+  await expect(page.getByRole('link', { name: 'Resume interview' })).toContainText('42%')
+
+  await page.getByRole('button', { name: 'Log out' }).click()
+  await page.goto('/dashboard')
+  await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible()
+})

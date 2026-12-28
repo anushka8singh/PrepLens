@@ -1,5 +1,6 @@
 import os
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 # Set before the app is imported. These win over .env: tests get a fixed secret
@@ -15,7 +16,7 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import URL, Engine, create_engine, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
@@ -38,12 +39,11 @@ def migrate(engine: Engine, revision: str) -> None:
         run(config, revision)
 
 
-@pytest.fixture(scope="session")
-def empty_engine() -> Iterator[Engine]:
+@contextmanager
+def temporary_database(suffix: str) -> Iterator[URL]:
     """A new, empty database on the local Postgres. Never the one the app uses."""
     app_url = database_url()
-    # A suffix lets two test runs work side by side, each with its own database.
-    name = f"{app_url.database}_test{os.environ.get('TEST_DB_SUFFIX', '')}"
+    name = f"{app_url.database}{suffix}"
     admin = create_engine(app_url, isolation_level="AUTOCOMMIT")
     try:
         with admin.connect() as connection:
@@ -54,12 +54,19 @@ def empty_engine() -> Iterator[Engine]:
             "Could not create the test database. Is Postgres running? "
             f"Try: docker compose up -d --wait ({type(error.orig).__name__})"
         )
-    engine = create_engine(app_url.set(database=name))
-    yield engine
-    engine.dispose()
+    yield app_url.set(database=name)
     with admin.connect() as connection:
         connection.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
     admin.dispose()
+
+
+@pytest.fixture(scope="session")
+def empty_engine() -> Iterator[Engine]:
+    # A suffix lets two test runs work side by side, each with its own database.
+    with temporary_database(f"_test{os.environ.get('TEST_DB_SUFFIX', '')}") as url:
+        engine = create_engine(url)
+        yield engine
+        engine.dispose()
 
 
 @pytest.fixture(scope="session")

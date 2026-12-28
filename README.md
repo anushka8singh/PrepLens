@@ -75,6 +75,16 @@ cd backend; .venv\Scripts\python -m pytest; cd ..
 cd frontend; npm test; npm run build; cd ..
 ```
 
+One more test goes through the whole app in a real browser, from signup to report.
+It starts its own frontend and backend with a fake AI and a separate database,
+`preplens_e2e`, which is made new for each run. It needs no Gemini key and does not touch your data:
+
+```powershell
+cd frontend; npm run test:e2e; cd ..
+```
+
+On Windows it uses Edge. On Mac or Linux, run `npx playwright install chromium` once.
+
 ## Stop
 
 Press `Ctrl+C` in both terminals, then run `docker compose down`.
