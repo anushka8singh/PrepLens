@@ -272,3 +272,22 @@ test('logout removes unsaved text from the browser', async () => {
   await screen.findByRole('link', { name: 'Create an account' })
   expect(Object.keys(sessionStorage)).toEqual([])
 })
+
+test.each(['Next', 'Previous', 'Submit'])('%s stops the speech before saving', async (button) => {
+  const cancel = vi.fn()
+  vi.stubGlobal('speechSynthesis', { speak: vi.fn(), cancel })
+  vi.stubGlobal('SpeechSynthesisUtterance', class {})
+  const last = button === 'Submit'
+  const { answers, start } = backend(['First', last ? 'Second' : null, null])
+  // Nothing is answered, so the page is still waiting when we look.
+  answers['PUT /sessions/s1/answers/q2'] = () => new Promise(() => {})
+  answers['PUT /sessions/s1/answers/q3'] = () => new Promise(() => {})
+  start()
+  await heading(last ? 'Question text 3' : 'Question text 2')
+  type('Answer')
+  press('Listen')
+  cancel.mockClear()
+  press(button)
+  expect(cancel).toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: 'Listen' })).toBeTruthy()
+})

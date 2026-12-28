@@ -4,11 +4,13 @@ import type { SeenQuestion } from '../api/questions'
 import { AnswerBox, countChars, MAX_ANSWER, type SaveState } from '../components/AnswerBox'
 import { Button } from '../components/Button'
 import { Card } from '../components/Card'
+import { ListenButton } from '../components/ListenButton'
 import { LoadError } from '../components/LoadError'
 import { Progress } from '../components/Progress'
 import { StatusMessage } from '../components/StatusMessage'
 import { readDraft, writeDraft } from '../drafts'
 import { useInterview } from '../hooks/useInterview'
+import { useSpeakQuestion } from '../hooks/useSpeakQuestion'
 import { topicName } from '../topics'
 
 type Interview = ReturnType<typeof useInterview>
@@ -69,6 +71,7 @@ type ViewProps = {
 function QuestionView({ item, isLast, focusQuestion, busy, error, onMove, onSubmit }: ViewProps) {
   const { position, total, question, answer } = item
   const heading = useRef<HTMLHeadingElement>(null)
+  const speech = useSpeakQuestion(question.text)
   const [draft, setDraft] = useState(() => readDraft(question.id))
 
   useEffect(() => {
@@ -84,6 +87,16 @@ function QuestionView({ item, isLast, focusQuestion, busy, error, onMove, onSubm
   if (busy) state = 'saving'
   else if (changed) state = error ? 'failed' : 'unsaved'
   else if (answer) state = 'saved'
+
+  // Silence at once, not only after the answer is saved.
+  function move(to: number) {
+    speech.stop()
+    onMove(text, to)
+  }
+  function submit() {
+    speech.stop()
+    onSubmit()
+  }
 
   function type(value: string) {
     setDraft(value)
@@ -105,6 +118,7 @@ function QuestionView({ item, isLast, focusQuestion, busy, error, onMove, onSubm
           >
             {question.text}
           </h1>
+          <ListenButton speech={speech} />
         </Card>
         <Card>
           <AnswerBox text={text} state={state} locked={busy} onChange={type} />
@@ -127,20 +141,20 @@ function QuestionView({ item, isLast, focusQuestion, busy, error, onMove, onSubm
           <Button
             variant="secondary"
             disabled={busy || tooLong}
-            onClick={() => onMove(text, position - 1)}
+            onClick={() => move(position - 1)}
           >
             Previous
           </Button>
         )}
         {isLast ? (
-          <Button className="ml-auto" disabled={busy || tooLong} onClick={onSubmit}>
+          <Button className="ml-auto" disabled={busy || tooLong} onClick={submit}>
             Submit
           </Button>
         ) : (
           <Button
             className="ml-auto"
             disabled={busy || tooLong}
-            onClick={() => onMove(text, position + 1)}
+            onClick={() => move(position + 1)}
           >
             Next
           </Button>
