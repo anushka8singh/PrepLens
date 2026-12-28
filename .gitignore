@@ -29,3 +29,5 @@ Thumbs.db
 .idea/
 
 doc/
+# Local instructions for Claude Code
+CLAUDE.md
