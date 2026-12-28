@@ -1,1 +1,36 @@
 @import 'tailwindcss';
+
+/* The "Focus" look: grey-white page, white cards, one green accent. */
+@theme {
+  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+
+  --color-page: #f4f6f5;
+  --color-surface: #ffffff;
+  --color-ink: #1a211e;
+  --color-muted: #56615c;
+  --color-line: #d5dbd8;
+
+  --color-accent: #1e6b4f;
+  --color-accent-dark: #17543e;
+  --color-accent-soft: #e3efe9;
+
+  --color-info-soft: #e6e9e8;
+  --color-success: #1d5429;
+  --color-success-soft: #e4f1e6;
+  --color-danger: #a6261d;
+  --color-danger-soft: #fbe9e7;
+
+  --radius-control: 8px;
+  --radius-card: 10px;
+}
+
+@layer base {
+  body {
+    @apply bg-page font-sans text-ink;
+  }
+
+  /* Keyboard users always see where they are. */
+  :focus-visible {
+    @apply outline-3 outline-offset-2 outline-accent;
+  }
+}

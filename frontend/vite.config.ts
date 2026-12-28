@@ -9,5 +9,10 @@ export default defineConfig({
     strictPort: true,
     proxy: { '/api': 'http://127.0.0.1:8000' },
   },
-  test: { environment: 'jsdom' },
+  test: {
+    environment: 'jsdom',
+    // With globals on, Testing Library clears the page after each test.
+    globals: true,
+    unstubGlobals: true,
+  },
 })
