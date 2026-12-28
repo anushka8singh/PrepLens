@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 
 import { login, logout, signup, type User } from '../api/auth'
 import { CURRENT_USER_KEY } from '../api/queryClient'
+import { clearDrafts } from '../drafts'
 
 /** Changes the user and forgets everything loaded for the user before. */
 async function switchUser(client: QueryClient, user: User | null) {
@@ -33,6 +34,7 @@ export function useLogout() {
       // Leave the private page first. Otherwise RequireLogin would remember it
       // and open it for the next person who logs in on this computer.
       await navigate('/', { flushSync: true })
+      clearDrafts()
       await switchUser(client, null)
     },
   })

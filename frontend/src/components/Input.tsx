@@ -23,12 +23,19 @@ export function Input({ label, hint, error, ...rest }: InputProps) {
 
 type TextareaProps = Omit<ComponentProps<'textarea'>, 'id' | 'className'> & FieldProps
 
-/** Grows with its text where the browser can do that. */
-export function Textarea({ label, hint, error, ...rest }: TextareaProps) {
+/** Starts with `rows` lines and grows with its text where the browser can do that. */
+export function Textarea({ label, hint, error, rows = 3, ...rest }: TextareaProps) {
   return (
     <Field label={label} hint={hint} error={error}>
       {(link) => (
-        <textarea className={`${look} field-sizing-content py-2.5`} rows={3} {...link} {...rest} />
+        <textarea
+          className={`${look} field-sizing-content py-2.5`}
+          rows={rows}
+          // A box that grows ignores `rows`, so the first height is set here too.
+          style={{ minHeight: `calc(${rows}lh + 1.5rem)` }}
+          {...link}
+          {...rest}
+        />
       )}
     </Field>
   )

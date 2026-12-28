@@ -6,12 +6,12 @@ import { POLL_MS } from '../api/queryClient'
 import { getSession, isSubmitted, isWorking, retrySession } from '../api/sessions'
 import { ButtonLink } from '../components/Button'
 import { LoadError } from '../components/LoadError'
-import { StatusMessage } from '../components/StatusMessage'
 import { Waiting } from '../components/Waiting'
 import { WorkFailed } from '../components/WorkFailed'
 import { ErrorPage } from './ErrorPage'
+import { QuestionScreen } from './QuestionScreen'
 
-/** Waits until the questions are made. Task 3.4 adds the interview itself. */
+/** Waits until the questions are made, then shows them. */
 export function InterviewPage() {
   const id = useParams().sessionId!
   const client = useQueryClient()
@@ -34,6 +34,10 @@ export function InterviewPage() {
     return <Navigate to={`/interview/${id}/report`} replace />
   }
 
+  if (session?.status === 'ready' || session?.status === 'in_progress') {
+    return <QuestionScreen key={id} sessionId={id} />
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <title>Interview | PrepLens</title>
@@ -51,7 +55,7 @@ export function InterviewPage() {
           title="Making your questions..."
           text="This usually takes 1 to 4 minutes. You can leave this page: the interview is on your dashboard."
         />
-      ) : session.status === 'failed' ? (
+      ) : (
         <WorkFailed
           message={session.error ?? 'We could not make the questions.'}
           busy={retry.isPending}
@@ -62,13 +66,6 @@ export function InterviewPage() {
             Back to the dashboard
           </ButtonLink>
         </WorkFailed>
-      ) : (
-        <div className="max-w-xl">
-          <StatusMessage tone="success">
-            Your {session.question_count} questions are ready. The interview screen is not
-            built yet.
-          </StatusMessage>
-        </div>
       )}
     </div>
   )

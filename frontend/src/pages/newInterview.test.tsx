@@ -248,8 +248,14 @@ test('waits until the questions are ready', async () => {
   const answers = user({ 'GET /sessions/s1': json(session()) })
   open('/interview/s1', answers)
   await screen.findByText('Making your questions...')
+  answers['GET /sessions/s1/next'] = json({
+    done: false,
+    total: 7,
+    position: 1,
+    question: { id: 'q1', topic: 'skills', text: 'Why React?', code: null },
+  })
   answers['GET /sessions/s1'] = json(session({ status: 'ready' }))
-  expect(await screen.findByText(/Your 7 questions are ready/, {}, { timeout: 3500 })).toBeTruthy()
+  expect(await screen.findByText('Why React?', {}, { timeout: 3500 })).toBeTruthy()
 })
 
 test('failed questions can be tried again', async () => {

@@ -118,13 +118,14 @@ test('logout opens the landing page, and the next user sees only their own data'
     'POST /auth/logout': noContent,
     'POST /auth/login': json({ ...USER, id: '2' }),
   })
-  const { router } = open('/dashboard', answers)
+  const { router, sent } = open('/dashboard', answers)
   await screen.findByText('87%')
   press('Log out')
 
   await screen.findByRole('link', { name: 'Create an account' })
   expect(router.state.location.pathname).toBe('/')
 
+  const before = sent('GET /sessions').length
   let finish = (_: Response) => {}
   answers['GET /sessions'] = () => new Promise((resolve) => (finish = resolve))
   fireEvent.click(screen.getAllByRole('link', { name: 'Log in' })[0])
@@ -135,6 +136,7 @@ test('logout opens the landing page, and the next user sees only their own data'
   press('Log in')
   await heading('Start an interview')
   expect(screen.queryByText('87%')).toBeNull()
+  await waitFor(() => expect(sent('GET /sessions').length).toBeGreaterThan(before))
   finish(Response.json([]))
   expect(await screen.findByText(/no interviews yet/)).toBeTruthy()
 })

@@ -19,7 +19,12 @@ export function createQueryClient(): QueryClient {
   const client = new QueryClient({
     queryCache: new QueryCache({ onError }),
     mutationCache: new MutationCache({ onError }),
-    defaultOptions: { queries: { retry: shouldRetry } },
+    defaultOptions: {
+      // "always": without internet, fail at once and say so. The default would
+      // wait silently, and an answer would stay at "Saving..." for ever.
+      queries: { retry: shouldRetry, networkMode: 'always' },
+      mutations: { networkMode: 'always' },
+    },
   })
   return client
 }
