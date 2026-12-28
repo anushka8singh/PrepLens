@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 
-import { MAX_ANSWER } from '../components/AnswerBox'
+import { MAX_ANSWER } from '../answers'
 import { apiError, heading, json, loggedIn, noContent, open, type Answers } from '../test-app'
+import { FakeRecognition, fakeRecognition } from '../test-speech'
 
 const TOTAL = 3
 const offline = () => Promise.reject(new TypeError('Failed to fetch'))
@@ -267,7 +268,7 @@ test('logout removes unsaved text from the browser', async () => {
   start()
   await heading('Question text 1')
   type('Private')
-  expect(Object.values(sessionStorage)).toEqual(['Private'])
+  expect(Object.values(sessionStorage).join()).toContain('Private')
   press('Log out')
   await screen.findByRole('link', { name: 'Create an account' })
   expect(Object.keys(sessionStorage)).toEqual([])
@@ -290,4 +291,103 @@ test.each(['Next', 'Previous', 'Submit'])('%s stops the speech before saving', a
   press(button)
   expect(cancel).toHaveBeenCalled()
   expect(screen.getByRole('button', { name: 'Listen' })).toBeTruthy()
+})
+
+// Speaking
+
+async function openRecorder(app = backend()) {
+  fakeRecognition()
+  const { sent } = app.start()
+  await heading('Question text 1')
+  press('Record')
+  return { ...app, sent }
+}
+
+test('without speech recognition there is only typing', async () => {
+  backend().start()
+  await heading('Question text 1')
+  expect(screen.queryByRole('button', { name: 'Record' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Type' })).toBeNull()
+  expect(box()).toBeTruthy()
+})
+
+test('typing and speaking share one box, and the mode is saved', async () => {
+  const { sent } = await openRecorder()
+  expect(screen.getByText(/send your voice to its own speech service/)).toBeTruthy()
+  type('Typed.')
+  fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'hi-IN' } })
+  press('Start recording')
+  FakeRecognition.last.begin()
+  expect(FakeRecognition.last.lang).toBe('hi-IN')
+  expect(screen.getByText(/^Listening/)).toBeTruthy()
+
+  FakeRecognition.last.hear('Spok', false)
+  expect(screen.getByText('Spok')).toBeTruthy()
+  expect(box().value).toBe('Typed.')
+  FakeRecognition.last.hear('Spoken')
+  expect(box().value).toBe('Typed. Spoken')
+  press('Stop')
+  FakeRecognition.last.end()
+  press('Next')
+  await heading('Question text 2')
+  expect(sent('PUT /sessions/s1/answers/q1')).toEqual([
+    { text: 'Typed. Spoken', input_mode: 'mixed' },
+  ])
+  // The next question opens ready for speaking, but with the microphone off.
+  expect(screen.getByRole('button', { name: 'Start recording' })).toBeTruthy()
+  expect(FakeRecognition.all).toHaveLength(1)
+})
+
+test('Next during a recording keeps the last words', async () => {
+  const { sent } = await openRecorder()
+  press('Start recording')
+  FakeRecognition.last.begin()
+  FakeRecognition.last.hear('First part')
+  FakeRecognition.last.hear(' and the end', false)
+  press('Next')
+  await heading('Question text 2')
+  expect(FakeRecognition.last.abort).toHaveBeenCalled()
+  expect(sent('PUT /sessions/s1/answers/q1')).toEqual([
+    { text: 'First part and the end', input_mode: 'voice' },
+  ])
+})
+
+test('a spoken answer that is not saved is still a spoken one after a refresh', async () => {
+  const app = await openRecorder()
+  press('Start recording')
+  FakeRecognition.last.hear('Spoken')
+  cleanup()
+  const { sent } = app.start()
+  await heading('Question text 1')
+  expect(box().value).toBe('Spoken')
+  press('Next')
+  await heading('Question text 2')
+  expect(sent('PUT /sessions/s1/answers/q1')).toEqual([{ text: 'Spoken', input_mode: 'voice' }])
+})
+
+test('a blocked microphone leads to typing', async () => {
+  const { saved } = await openRecorder()
+  press('Start recording')
+  FakeRecognition.last.fail('not-allowed')
+  expect(screen.getByRole('alert').textContent).toContain('microphone is blocked')
+  expect(screen.getByRole('button', { name: 'Type' }).getAttribute('aria-pressed')).toBe('true')
+  expect(document.activeElement).toBe(box())
+  type('Typed instead')
+  press('Next')
+  await heading('Question text 2')
+  expect(saved[0]).toBe('Typed instead')
+})
+
+test('only one of Listen and Record is on', async () => {
+  const cancel = vi.fn()
+  vi.stubGlobal('speechSynthesis', { speak: vi.fn(), cancel })
+  vi.stubGlobal('SpeechSynthesisUtterance', class {})
+  await openRecorder()
+  press('Listen')
+  cancel.mockClear()
+  press('Start recording')
+  expect(cancel).toHaveBeenCalled()
+  const recording = FakeRecognition.last
+  press('Listen')
+  expect(recording.stop).toHaveBeenCalled()
 })

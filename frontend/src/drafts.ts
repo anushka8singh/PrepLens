@@ -1,23 +1,26 @@
+import type { Answer } from './api/questions'
+
 /**
- * Answers that are typed but not saved on the server yet. They survive a
- * refresh or a new login. The browser deletes them when the tab is closed.
+ * Answers that are not saved on the server yet. They survive a refresh or a new
+ * login. The browser deletes them when the tab is closed.
  */
 const PREFIX = 'draft:'
 
-export function readDraft(questionId: string): string | undefined {
+export function readDraft(questionId: string): Answer | undefined {
   try {
-    return sessionStorage.getItem(PREFIX + questionId) ?? undefined
+    const draft = JSON.parse(sessionStorage.getItem(PREFIX + questionId) ?? 'null')
+    return typeof draft?.text === 'string' ? draft : undefined
   } catch {
     return undefined // The browser does not allow storage.
   }
 }
 
-export function writeDraft(questionId: string, text: string | undefined) {
+export function writeDraft(questionId: string, answer: Answer | undefined) {
   try {
-    if (text === undefined) sessionStorage.removeItem(PREFIX + questionId)
-    else sessionStorage.setItem(PREFIX + questionId, text)
+    if (answer === undefined) sessionStorage.removeItem(PREFIX + questionId)
+    else sessionStorage.setItem(PREFIX + questionId, JSON.stringify(answer))
   } catch {
-    // The text is still on the screen, so typing goes on without a copy.
+    // The text is still on the screen, so the interview goes on without a copy.
   }
 }
 

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 
-import type { SeenQuestion } from '../api/questions'
-import { AnswerBox, countChars, MAX_ANSWER, type SaveState } from '../components/AnswerBox'
+import { addSpeech, countChars, editByHand, MAX_ANSWER, NO_ANSWER } from '../answers'
+import type { Answer, SeenQuestion } from '../api/questions'
+import { AnswerBox, type AnswerMode, type SaveState } from '../components/AnswerBox'
 import { Button } from '../components/Button'
 import { Card } from '../components/Card'
 import { ListenButton } from '../components/ListenButton'
@@ -11,6 +12,7 @@ import { StatusMessage } from '../components/StatusMessage'
 import { readDraft, writeDraft } from '../drafts'
 import { useInterview } from '../hooks/useInterview'
 import { useSpeakQuestion } from '../hooks/useSpeakQuestion'
+import { useSpeechToText, type SpeechLanguage } from '../hooks/useSpeechToText'
 import { topicName } from '../topics'
 
 type Interview = ReturnType<typeof useInterview>
@@ -20,6 +22,9 @@ export function QuestionScreen({ sessionId }: { sessionId: string }) {
   const { progress, position, current, move, submit } = interview
   // The first question opens with the page. Later ones need the focus moved.
   const [moved, setMoved] = useState(false)
+  // Kept here, so the next question opens in the same way.
+  const [mode, setMode] = useState<AnswerMode>('type')
+  const [language, setLanguage] = useState<SpeechLanguage>('en-IN')
 
   const error = progress.error ?? current.error
   if (!current.data) {
@@ -46,13 +51,18 @@ export function QuestionScreen({ sessionId }: { sessionId: string }) {
       focusQuestion={moved}
       busy={move.isPending || submit.isPending}
       error={move.error ?? submit.error}
-      onMove={(text, to) => {
+      mode={mode}
+      setMode={setMode}
+      language={language}
+      setLanguage={setLanguage}
+      onMove={(answer, to) => {
         submit.reset()
-        move.mutate({ from: current.data, text, to }, { onSuccess: () => setMoved(true) })
+        move.mutate({ from: current.data, answer, to }, { onSuccess: () => setMoved(true) })
       }}
-      onSubmit={() => {
+      onSubmit={(answer) => {
         move.reset()
-        submit.mutate({ force: false })
+        const open = { questionId: current.data.question.id, answer }
+        submit.mutate({ force: false, open })
       }}
     />
   )
@@ -64,43 +74,74 @@ type ViewProps = {
   focusQuestion: boolean
   busy: boolean
   error: Error | null
-  onMove: (text: string, to: number) => void
-  onSubmit: () => void
+  mode: AnswerMode
+  setMode: (mode: AnswerMode) => void
+  language: SpeechLanguage
+  setLanguage: (language: SpeechLanguage) => void
+  onMove: (answer: Answer, to: number) => void
+  onSubmit: (answer: Answer) => void
 }
 
-function QuestionView({ item, isLast, focusQuestion, busy, error, onMove, onSubmit }: ViewProps) {
-  const { position, total, question, answer } = item
+function QuestionView(props: ViewProps) {
+  const { item, isLast, focusQuestion, busy, error, mode, setMode, language, setLanguage } = props
+  const { position, total, question } = item
   const heading = useRef<HTMLHeadingElement>(null)
   const speech = useSpeakQuestion(question.text)
+  const recorder = useSpeechToText(language, (words) => change(addSpeech(latest(), words)))
+
+  const saved = item.answer ?? NO_ANSWER
   const [draft, setDraft] = useState(() => readDraft(question.id))
+  // Two pieces of speech can arrive before the next render, so also keep the
+  // newest draft here.
+  const newest = useRef(draft)
+  const latest = () => newest.current ?? saved
+
+  function change(answer: Answer) {
+    newest.current = answer
+    setDraft(answer)
+    writeDraft(question.id, answer.text === saved.text ? undefined : answer)
+  }
 
   useEffect(() => {
     if (focusQuestion) heading.current?.focus()
   }, [focusQuestion])
 
-  const saved = answer?.text ?? ''
-  const text = draft ?? saved
-  const changed = text !== saved
+  const { text } = draft ?? saved
+  const changed = text !== saved.text
   const tooLong = countChars(text) > MAX_ANSWER
 
   let state: SaveState = 'none'
   if (busy) state = 'saving'
   else if (changed) state = error ? 'failed' : 'unsaved'
-  else if (answer) state = 'saved'
+  else if (item.answer) state = 'saved'
 
-  // Silence at once, not only after the answer is saved.
-  function move(to: number) {
+  /** Silence and microphone off at once, not only after the answer is saved. */
+  function leave(go: (answer: Answer) => void) {
     speech.stop()
-    onMove(text, to)
+    // The last words may still be unfinished. They belong to the answer too.
+    const words = recorder.finish()
+    if (words) change(addSpeech(latest(), words))
+    if (countChars(latest().text) <= MAX_ANSWER) go(latest())
   }
-  function submit() {
-    speech.stop()
-    onSubmit()
-  }
+  const move = (to: number) => leave((answer) => props.onMove(answer, to))
+  const submit = () => leave(props.onSubmit)
 
-  function type(value: string) {
-    setDraft(value)
-    writeDraft(question.id, value === saved ? undefined : value)
+  // The microphone must not hear the question, so only one of them is on.
+  const listen = {
+    ...speech,
+    play: () => {
+      recorder.stop()
+      speech.play()
+    },
+  }
+  const record = {
+    ...recorder,
+    language,
+    setLanguage,
+    start: () => {
+      speech.stop()
+      recorder.start()
+    },
   }
 
   return (
@@ -118,10 +159,18 @@ function QuestionView({ item, isLast, focusQuestion, busy, error, onMove, onSubm
           >
             {question.text}
           </h1>
-          <ListenButton speech={speech} />
+          <ListenButton speech={listen} />
         </Card>
         <Card>
-          <AnswerBox text={text} state={state} locked={busy} onChange={type} />
+          <AnswerBox
+            text={text}
+            state={state}
+            locked={busy}
+            onChange={(value) => change(editByHand(latest(), value))}
+            mode={mode}
+            onMode={setMode}
+            recorder={record}
+          />
         </Card>
       </div>
 
@@ -176,7 +225,7 @@ function EmptyWarning({ interview, empty }: { interview: Interview; empty: numbe
   function goBack() {
     const from = current.data!
     move.mutate(
-      { from, text: from.answer?.text ?? '', to: empty[0] },
+      { from, answer: from.answer ?? NO_ANSWER, to: empty[0] },
       { onSuccess: () => submit.reset() },
     )
   }

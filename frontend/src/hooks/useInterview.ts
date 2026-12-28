@@ -1,12 +1,14 @@
 import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
 
+import { NO_ANSWER } from '../answers'
 import { ApiError } from '../api/client'
 import {
   getNext,
   getQuestion,
   saveAnswer,
   submitSession,
+  type Answer,
   type SeenQuestion,
 } from '../api/questions'
 import { readDraft, writeDraft } from '../drafts'
@@ -38,6 +40,8 @@ const progressQuery = (client: QueryClient, sessionId: string) =>
     refetchOnWindowFocus: false,
   })
 
+type SubmitInput = { force: boolean; open?: { questionId: string; answer: Answer } }
+
 /** Where the user is in the interview, and every step they can take from there. */
 export function useInterview(sessionId: string) {
   const client = useQueryClient()
@@ -49,11 +53,11 @@ export function useInterview(sessionId: string) {
   const position = Number.isInteger(wanted) && wanted >= 1 && wanted <= newest ? wanted : newest
   const current = useQuery({ ...questionQuery(sessionId, position), enabled: position > 0 })
 
-  async function save({ position, question }: SeenQuestion, text: string) {
+  async function save({ position, question }: SeenQuestion, newAnswer: Answer) {
     const { queryKey } = questionQuery(sessionId, position)
     // An older answer still on its way must not replace the new one.
     await client.cancelQueries({ queryKey })
-    const answer = await saveAnswer(sessionId, question.id, { text, input_mode: 'typed' })
+    const answer = await saveAnswer(sessionId, question.id, newAnswer)
     client.setQueryData(queryKey, (old) => old && { ...old, answer })
     writeDraft(question.id, undefined)
   }
@@ -67,10 +71,10 @@ export function useInterview(sessionId: string) {
 
   /** Save if needed and open another question. On an error the user stays here. */
   const move = useMutation({
-    mutationFn: async ({ from, text, to }: { from: SeenQuestion; text: string; to: number }) => {
+    mutationFn: async ({ from, answer, to }: { from: SeenQuestion; answer: Answer; to: number }) => {
       // Going on without an answer is saved as an empty answer. Going back is not.
       const skipped = to > from.position && !from.answer
-      if (skipped || text !== (from.answer?.text ?? '')) await save(from, text)
+      if (skipped || answer.text !== (from.answer?.text ?? '')) await save(from, answer)
       if (to > newest) await client.fetchQuery(progressQuery(client, sessionId))
       await client.ensureQueryData(questionQuery(sessionId, to))
       return to
@@ -81,21 +85,22 @@ export function useInterview(sessionId: string) {
 
   /**
    * Submit for grading. Unless `force` is set, empty answers stop it and their
-   * positions are returned.
+   * positions are returned. `open` is the answer on the screen.
    */
   const submit = useMutation({
-    mutationFn: async ({ force }: { force: boolean }): Promise<number[]> => {
+    mutationFn: async ({ force, open }: SubmitInput): Promise<number[]> => {
       const positions = Array.from({ length: progress.data!.total }, (_, index) => index + 1)
       const all = await Promise.all(
         positions.map((n) => client.fetchQuery({ ...questionQuery(sessionId, n), staleTime: 0 })),
       )
       const empty: number[] = []
       for (const item of all) {
-        const saved = item.answer?.text ?? ''
+        const saved = item.answer ?? NO_ANSWER
         // Also saves a change the user made earlier and then left the page.
-        const text = readDraft(item.question.id) ?? saved
-        if (text !== saved) await save(item, text)
-        if (!text.trim()) empty.push(item.position)
+        const draft = open?.questionId === item.question.id ? open.answer : readDraft(item.question.id)
+        const answer = draft ?? saved
+        if (answer.text !== saved.text) await save(item, answer)
+        if (!answer.text.trim()) empty.push(item.position)
       }
       if (empty.length > 0 && !force) return empty
 
