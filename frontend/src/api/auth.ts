@@ -11,3 +11,10 @@ export async function getCurrentUser(signal?: AbortSignal): Promise<User | null>
     throw error
   }
 }
+
+export type LoginData = { username: string; password: string }
+export type SignupData = LoginData & { email: string }
+
+export const login = (data: LoginData) => api.post<User>('/auth/login', data)
+export const signup = (data: SignupData) => api.post<User>('/auth/signup', data)
+export const logout = () => api.post<void>('/auth/logout')

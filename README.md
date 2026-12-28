@@ -61,7 +61,8 @@ cd frontend
 npm run dev
 ```
 
-Open http://localhost:5173. The page should say **Backend connected**.
+Open http://localhost:5173. Sign up with any made-up email.
+If the dashboard opens, the frontend, backend and database all work together.
 The API docs are at http://127.0.0.1:8000/docs.
 
 ## Run the tests

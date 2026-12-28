@@ -1,10 +1,21 @@
 import { useEffect, useRef } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 
-type NavItem = { to: string; text: string }
+import { useCurrentUser } from '../hooks/useCurrentUser'
+import { LogoutButton } from './LogoutButton'
+
+const guestNav = [
+  { to: '/login', text: 'Log in' },
+  { to: '/signup', text: 'Sign up' },
+]
+const userNav = [
+  { to: '/dashboard', text: 'Dashboard' },
+  { to: '/settings', text: 'Settings' },
+]
 
 /** The header and page area shared by all screens. */
-export function Layout({ home, nav }: { home: string; nav: NavItem[] }) {
+export function Layout() {
+  const { data: user } = useCurrentUser()
   const main = useRef<HTMLElement>(null)
   const { pathname } = useLocation()
   const lastPath = useRef(pathname)
@@ -29,13 +40,13 @@ export function Layout({ home, nav }: { home: string; nav: NavItem[] }) {
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 px-4 py-2 sm:px-6">
           <Link
-            to={home}
+            to={user ? '/dashboard' : '/'}
             className="inline-flex min-h-11 items-center text-xl font-semibold"
           >
             PrepLens
           </Link>
-          <nav aria-label="Main" className="flex gap-5">
-            {nav.map((item) => (
+          <nav aria-label="Main" className="flex flex-wrap gap-x-5">
+            {(user ? userNav : guestNav).map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
@@ -44,6 +55,7 @@ export function Layout({ home, nav }: { home: string; nav: NavItem[] }) {
                 {item.text}
               </NavLink>
             ))}
+            {user && <LogoutButton />}
           </nav>
         </div>
       </header>

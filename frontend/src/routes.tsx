@@ -1,19 +1,14 @@
 import type { RouteObject } from 'react-router'
 
+import { GuestOnly } from './components/GuestOnly'
 import { Layout } from './components/Layout'
 import { RequireLogin } from './components/RequireLogin'
+import { DashboardPage } from './pages/DashboardPage'
 import { ErrorPage } from './pages/ErrorPage'
-import { HomePage } from './pages/HomePage'
+import { LandingPage } from './pages/LandingPage'
+import { LoginPage } from './pages/LoginPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
-
-const publicNav = [
-  { to: '/login', text: 'Log in' },
-  { to: '/signup', text: 'Sign up' },
-]
-const userNav = [
-  { to: '/dashboard', text: 'Dashboard' },
-  { to: '/settings', text: 'Settings' },
-]
+import { SignupPage } from './pages/SignupPage'
 
 /** Every screen from "User flow and screens" in docs/design.md. */
 export const routes: RouteObject[] = [
@@ -28,11 +23,16 @@ export const routes: RouteObject[] = [
     ),
     children: [
       {
-        element: <Layout home="/" nav={publicNav} />,
+        element: <Layout />,
         children: [
-          { path: '/', element: <HomePage /> },
-          { path: '/signup', element: <PlaceholderPage title="Sign up" /> },
-          { path: '/login', element: <PlaceholderPage title="Log in" /> },
+          { path: '/', element: <LandingPage /> },
+          {
+            element: <GuestOnly />,
+            children: [
+              { path: '/signup', element: <SignupPage /> },
+              { path: '/login', element: <LoginPage /> },
+            ],
+          },
           {
             path: '/forgot-password',
             element: <PlaceholderPage title="Forgot password" />,
@@ -57,12 +57,9 @@ export const routes: RouteObject[] = [
         element: <RequireLogin />,
         children: [
           {
-            element: <Layout home="/dashboard" nav={userNav} />,
+            element: <Layout />,
             children: [
-              {
-                path: '/dashboard',
-                element: <PlaceholderPage title="Dashboard" />,
-              },
+              { path: '/dashboard', element: <DashboardPage /> },
               {
                 path: '/new/resume',
                 element: <PlaceholderPage title="Resume interview" />,
