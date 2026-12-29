@@ -10,11 +10,15 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
+from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import CheckConstraint, ForeignKey, Index, UniqueConstraint, false, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+
+# Changing this needs a migration and new vectors for every chunk.
+EMBEDDING_SIZE = 768
 
 
 class ResumeStatus(StrEnum):
@@ -113,6 +117,24 @@ class Repo(Base):
     status: Mapped[str] = mapped_column(default=RepoStatus.FETCHING)
     summary: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     error: Mapped[str | None]
+
+
+class RepoChunk(Base):
+    """A part of a code file. Not named Chunk, which is what the chunker returns."""
+
+    __tablename__ = "chunks"
+    # Also the index for repo_id. A repo cannot be saved twice by mistake.
+    __table_args__ = (UniqueConstraint("repo_id", "file_path", "start_line"),)
+
+    repo_id: Mapped[UUID] = mapped_column(ForeignKey("repos.id", ondelete="CASCADE"))
+    file_path: Mapped[str]
+    start_line: Mapped[int]
+    end_line: Mapped[int]
+    # None for code outside functions and classes.
+    symbol: Mapped[str | None]
+    code: Mapped[str]
+    # Empty until the embedding model has seen this chunk.
+    embedding: Mapped[Any | None] = mapped_column(VECTOR(EMBEDDING_SIZE))
 
 
 class InterviewSession(Base):

@@ -361,8 +361,8 @@ For every covered or partial point, the LLM must also return a short quote from 
 RAG means sending the LLM only the relevant code instead of the whole repo.
 
 1. **Chunk:** one per function or class, with file path and line numbers. Split anything over 150 lines.
-2. **Embed:** `gemini-embedding-2` with 768 dimensions. Every chunk needs its own vector; [this model can combine several inputs of one request into one vector](https://ai.google.dev/gemini-api/docs/embeddings).
-3. **Search:** for each topic, run vector search and Postgres full-text search. Merge the rankings and take the top 5 chunks.
+2. **Embed:** `gemini-embedding-2` with 768 dimensions. Every chunk needs its own vector; [this model can combine several inputs of one request into one vector](https://ai.google.dev/gemini-api/docs/embeddings). On the free tier each chunk counts as one request, at most 100 per minute, so 800 chunks take about 8 minutes.
+3. **Search:** for each topic, run vector search and Postgres full-text search. In the text search, a word that few chunks have counts more. Merge the rankings with reciprocal rank fusion and take the top 5 chunks.
 4. **Generate:** send only those chunks to the LLM.
 
 **Diagram 13: RAG pipeline**

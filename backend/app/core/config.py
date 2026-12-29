@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     gemini_model: str = ""
     # Empty means no backup: the main model is tried again instead.
     gemini_backup_model: str = ""
+    gemini_embedding_model: str = ""
 
     # Empty works too, but GitHub then allows only 60 requests an hour.
     github_token: SecretStr = SecretStr("")

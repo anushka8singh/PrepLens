@@ -16,6 +16,7 @@ from app.models import (
     PasswordReset,
     Question,
     Repo,
+    RepoChunk,
     RepoStatus,
     Resume,
     ResumeStatus,
@@ -25,7 +26,7 @@ from app.models import (
 from tests.conftest import migrate
 
 TABLES = {
-    "users", "password_resets", "resumes", "repos",
+    "users", "password_resets", "resumes", "repos", "chunks",
     "sessions", "questions", "answers", "llm_usage",
 }  # fmt: skip
 
@@ -84,6 +85,7 @@ def new_answer(db: Session, question: Question, **changes: Any) -> Answer:
 def everything_for(db: Session, user: User) -> None:
     """One row in every table that belongs to a user."""
     resume, repo = new_resume(db, user), new_repo(db, user)
+    add(db, RepoChunk(repo_id=repo.id, file_path="a.py", start_line=1, end_line=1, code="x"))
     interview = new_interview(db, user, resume_id=resume.id)
     new_interview(db, user, type="project", repo_id=repo.id)
     first = new_question(db, interview)
