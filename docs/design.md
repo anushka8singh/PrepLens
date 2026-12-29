@@ -125,7 +125,7 @@ The first version has eight features.
 - **What:** fetch a public repo and split its code into meaningful chunks.
 - **How:** use the GitHub API to get the latest commit and a zip of that commit. Split Python with `ast` and JS/TS with Tree-sitter, by function and class.
 - **Skip:** `node_modules`, `dist`, `build`, lock files, images, minified files, `.env`, test files.
-- **Limit:** 200 files, 100 KB per file, 800 chunks. Show a clear message for larger repos.
+- **Limit:** 200 files, 100 KB per file, 600 chunks. Show a clear message for larger repos.
 - **Watch out:** do not repeat the work if the user has already indexed the same commit.
 
 ### 3.4 Making questions
@@ -361,7 +361,7 @@ For every covered or partial point, the LLM must also return a short quote from 
 RAG means sending the LLM only the relevant code instead of the whole repo.
 
 1. **Chunk:** one per function or class, with file path and line numbers. Split anything over 150 lines.
-2. **Embed:** `gemini-embedding-2` with 768 dimensions. Every chunk needs its own vector; [this model can combine several inputs of one request into one vector](https://ai.google.dev/gemini-api/docs/embeddings). On the free tier each chunk counts as one request, at most 100 per minute, so 800 chunks take about 8 minutes.
+2. **Embed:** `gemini-embedding-2` with 768 dimensions. Every chunk needs its own vector; [this model can combine several inputs of one request into one vector](https://ai.google.dev/gemini-api/docs/embeddings). On the free tier each chunk counts as one request, at most 100 per minute, so 600 chunks take about 6 minutes. The daily limit is 1,000 requests for the whole app, searches included.
 3. **Search:** for each topic, run vector search and Postgres full-text search. In the text search, a word that few chunks have counts more. Merge the rankings with reciprocal rank fusion and take the top 5 chunks.
 4. **Generate:** send only those chunks to the LLM.
 
@@ -369,7 +369,7 @@ RAG means sending the LLM only the relevant code instead of the whole repo.
 
 <img src="images/13-rag-pipeline.png" alt="RAG pipeline" width="514">
 
-A repo has at most 800 chunks, so a direct search filtered by `repo_id` is fast enough. A vector index is not needed yet.
+A repo has at most 600 chunks, so a direct search filtered by `repo_id` is fast enough. A vector index is not needed yet.
 
 A resume is short, so its full text is sent at once (after personal details are removed). Do not use RAG for it.
 
@@ -525,7 +525,7 @@ A resume contains personal data, and repo text may be written by strangers. Appl
 | Interviews | 5 per user per day |
 | New repos | 3 per user per day |
 | Resume | 5 MB, 5 pages |
-| Repo | 200 files, 100 KB per file, 800 chunks, 50 MB zip, 200 MB unpacked |
+| Repo | 200 files, 100 KB per file, 600 chunks, 50 MB zip, 200 MB unpacked |
 | Answer | 3,000 characters |
 
 These are starting values. Keep them in `.env` and adjust them to your Gemini limit.

@@ -44,7 +44,7 @@ def search(
     """
     vector = embedder.embed_query(query)
     distance = RepoChunk.embedding.cosine_distance(vector)
-    # At most 800 rows, so every distance is read and no vector index is needed.
+    # At most 600 rows, so every distance is read and no vector index is needed.
     distances = {
         chunk_id: value
         for chunk_id, value in db.execute(
