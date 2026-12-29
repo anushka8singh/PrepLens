@@ -8,6 +8,7 @@ from app.auth.dependencies import CurrentUser
 from app.core.config import get_settings
 from app.core.database import DbSession
 from app.core.errors import AppError
+from app.ingest.repo_routes import get_own_repo
 from app.ingest.resume_routes import get_own_resume
 from app.interview.schemas import (
     AnswerInput,
@@ -29,6 +30,7 @@ from app.models import (
     InterviewSession,
     LLMUsage,
     Question,
+    RepoStatus,
     ResumeStatus,
     SessionStatus,
     SessionType,
@@ -45,18 +47,21 @@ def create_session(
     data: SessionCreate, user: CurrentUser, db: DbSession, tasks: BackgroundTasks
 ) -> InterviewSession:
     if data.type == SessionType.PROJECT:
-        raise AppError(
-            422, "NOT_AVAILABLE", "Project interviews are not available yet."
-        )
-    resume = get_own_resume(db, user, data.source_id)
-    if resume.status != ResumeStatus.READY:
-        raise AppError(409, "RESUME_NOT_READY", "This resume is not ready yet.")
+        source = {"repo_id": data.source_id}
+        repo = get_own_repo(db, user, data.source_id)
+        if repo.status != RepoStatus.READY or repo.summary is None:
+            raise AppError(409, "REPO_NOT_READY", "This repo is not ready yet.")
+    else:
+        source = {"resume_id": data.source_id}
+        resume = get_own_resume(db, user, data.source_id)
+        if resume.status != ResumeStatus.READY:
+            raise AppError(409, "RESUME_NOT_READY", "This resume is not ready yet.")
     _check_daily_limit(db, user)
 
     interview = InterviewSession(
         user_id=user.id,
         type=data.type,
-        resume_id=resume.id,
+        **source,
         question_count=data.question_count,
         status=SessionStatus.GENERATING,
         processing_started_at=datetime.now(UTC),

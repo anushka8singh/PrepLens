@@ -10,38 +10,66 @@ from sqlalchemy.orm import Session
 
 from app.core.background import LIMIT_MESSAGE, STUCK_AFTER, STUCK_MESSAGE
 from app.core.database import new_session
+from app.ingest.repo_schemas import RepoSummary
 from app.interview.grading import (
     MAX_ANSWERS_PER_CALL,
     AnswerToGrade,
     grade_answers,
     score_interview,
 )
+from app.interview.project_questions import ProjectMaterial, find_code
 from app.interview.questions import (
     NotEnoughQuestionsError,
+    QuestionMaterial,
     ResumeMaterial,
     make_questions,
 )
 from app.interview.text_match import words
 from app.llm.errors import LLMLimitError
 from app.llm.schemas import ParsedResume
-from app.llm.usage import llm_for_user
-from app.models import Answer, InterviewSession, Question, Resume, SessionStatus
+from app.llm.usage import llm_for_user, save_usage
+from app.models import (
+    Answer,
+    InterviewSession,
+    Question,
+    Repo,
+    Resume,
+    SessionStatus,
+    SessionType,
+)
+from app.retrieval.embeddings import get_embedder
 
 logger = logging.getLogger(__name__)
 
 WORKING = (SessionStatus.GENERATING, SessionStatus.GRADING)
 
 QUESTIONS_FAILED = "We could not make the questions. Please try again."
-NOT_ENOUGH_QUESTIONS = (
-    "We could not make enough good questions from this resume. "
-    "Please try again, or add more details to the resume."
+NOT_ENOUGH_QUESTIONS = {
+    SessionType.RESUME: (
+        "We could not make enough good questions from this resume. "
+        "Please try again, or add more details to the resume."
+    ),
+    SessionType.PROJECT: (
+        "We could not make enough good questions from this repo. "
+        "Please try again with fewer questions, or use a larger project."
+    ),
+}
+SOURCE_DELETED = (
+    "The resume or repo of this interview was deleted. Please start a new one."
 )
-SOURCE_DELETED = "The resume of this interview was deleted. Please start a new one."
 GRADING_FAILED = "We could not grade your answers. They are saved. Please try again."
 
 
 class SourceDeletedError(Exception):
     pass
+
+
+class TooLittleMaterialError(Exception):
+    """Not enough good questions. The user hears it in words that fit the type."""
+
+    def __init__(self, session_type: str) -> None:
+        super().__init__()
+        self.session_type = session_type
 
 
 def run_question_making(interview_id: UUID, started_at: datetime) -> None:
@@ -50,8 +78,8 @@ def run_question_making(interview_id: UUID, started_at: datetime) -> None:
         _make_questions(interview_id, started_at)
     except Exception as error:
         message = QUESTIONS_FAILED
-        if isinstance(error, NotEnoughQuestionsError):
-            message = NOT_ENOUGH_QUESTIONS
+        if isinstance(error, TooLittleMaterialError):
+            message = NOT_ENOUGH_QUESTIONS[error.session_type]
         elif isinstance(error, SourceDeletedError):
             message = SOURCE_DELETED
         _fail(interview_id, SessionStatus.GENERATING, started_at, error, message)
@@ -87,13 +115,16 @@ def _make_questions(interview_id: UUID, started_at: datetime) -> None:
         interview = db.get(InterviewSession, interview_id)
         if interview is None:  # deleted in the meantime
             return
-        resume = db.get(Resume, interview.resume_id) if interview.resume_id else None
-        if resume is None:
-            raise SourceDeletedError
-        material = ResumeMaterial(resume.raw_text, ParsedResume(**resume.parsed))
         user_id, count = interview.user_id, interview.question_count
 
-    questions = make_questions(material, count, llm_for_user(user_id, interview_id))
+    if interview.type == SessionType.PROJECT:
+        material = _project_material(interview)
+    else:
+        material = _resume_material(interview)
+    try:
+        questions = make_questions(material, count, llm_for_user(user_id, interview_id))
+    except NotEnoughQuestionsError:
+        raise TooLittleMaterialError(interview.type) from None
 
     with new_session() as db:
         interview = _lock_run(db, interview_id, SessionStatus.GENERATING, started_at)
@@ -109,13 +140,46 @@ def _make_questions(interview_id: UUID, started_at: datetime) -> None:
         db.commit()
 
 
+def _resume_material(interview: InterviewSession) -> QuestionMaterial:
+    with new_session() as db:
+        resume = db.scalar(
+            select(Resume).where(
+                Resume.id == interview.resume_id, Resume.user_id == interview.user_id
+            )
+        )
+    if resume is None:
+        raise SourceDeletedError
+    return ResumeMaterial(resume.raw_text, ParsedResume(**resume.parsed))
+
+
+def _project_material(interview: InterviewSession) -> QuestionMaterial:
+    with new_session() as db:
+        repo = db.scalar(
+            select(Repo).where(
+                Repo.id == interview.repo_id, Repo.user_id == interview.user_id
+            )
+        )
+    if repo is None:
+        raise SourceDeletedError
+    embedder = get_embedder(on_call=save_usage(interview.user_id, interview.id))
+    with new_session() as db:
+        parts = find_code(db, repo.id, embedder)
+    return ProjectMaterial(RepoSummary(**repo.summary), parts)
+
+
 def _grade(interview_id: UUID, started_at: datetime) -> None:
     with new_session() as db:
         user_id = db.scalar(
             select(InterviewSession.user_id).where(InterviewSession.id == interview_id)
         )
         rows = db.execute(
-            select(Answer.id, Answer.text, Question.text, Question.expected_points)
+            select(
+                Answer.id,
+                Answer.text,
+                Question.text,
+                Question.expected_points,
+                Question.source["code"].astext,
+            )
             .join(Question, Answer.question_id == Question.id)
             .where(Question.session_id == interview_id, Answer.point_results.is_(None))
             .order_by(Question.position)
@@ -123,8 +187,13 @@ def _grade(interview_id: UUID, started_at: datetime) -> None:
     if user_id is None:
         return
     pending = [
-        (answer_id, AnswerToGrade(question=question, expected_points=points, answer=answer))
-        for answer_id, answer, question, points in rows
+        (
+            answer_id,
+            AnswerToGrade(
+                question=question, expected_points=points, answer=answer, code=code
+            ),
+        )
+        for answer_id, answer, question, points, code in rows
     ]
     # Empty answers need no LLM call, so they go in a group of their own.
     empty = [row for row in pending if not words(row[1].answer)]

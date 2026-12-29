@@ -18,6 +18,7 @@ from app.llm.prompts import render_prompt
 logger = logging.getLogger(__name__)
 
 MAX_ANSWERS_PER_CALL = 4
+MAX_CODE_CHARS = 8_000
 WEAK_TOPIC_BELOW = 50.0
 
 PointStatus = Literal["covered", "partial", "missing"]
@@ -53,6 +54,8 @@ class AnswerToGrade(BaseModel):
     question: str
     expected_points: list[str] = Field(min_length=1)
     answer: str
+    # For project questions: the code the question is about.
+    code: str | None = None
 
 
 class PointResult(BaseModel):
@@ -141,12 +144,13 @@ def _ask(items: list[AnswerToGrade], llm: LLMClient) -> dict[int, AnswerMarks]:
                 {"point_number": n, "point": point}
                 for n, point in enumerate(item.expected_points, start=1)
             ],
+            **({"code": item.code[:MAX_CODE_CHARS]} if item.code else {}),
             "answer": " ".join(item.answer.split()),
         }
         for number, item in enumerate(items, start=1)
     ]
     prompt = render_prompt(
-        "grade_v1", answers=json.dumps(data, ensure_ascii=False, indent=2)
+        "grade_v2", answers=json.dumps(data, ensure_ascii=False, indent=2)
     )
     reply = llm.generate_json(prompt, GradingReply, purpose="grade_answers")
 

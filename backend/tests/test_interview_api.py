@@ -184,7 +184,7 @@ def test_create_needs_an_own_ready_resume(asha, new_user, llm) -> None:
 
     ravis = add_resume(new_user("ravi"))
     assert result(create(asha, ravis)) == (404, "RESUME_NOT_FOUND")
-    assert result(create(asha, ravis, kind="project")) == (422, "NOT_AVAILABLE")
+    assert result(create(asha, ravis, kind="project")) == (404, "REPO_NOT_FOUND")
 
 
 def test_daily_limit_counts_deleted_interviews(asha, new_user, llm, db: Session) -> None:

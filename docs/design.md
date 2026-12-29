@@ -331,7 +331,7 @@ For a resume question, `source` holds the resume line the question came from.
 - **Resume:** `skills`, `projects`, `experience`, `cs_fundamentals`, `behavioral`
 - **Project:** `architecture`, `database`, `api_backend`, `auth_security`, `error_handling`, `testing`, `frontend`
 
-Do not ask about a topic the repo does not contain. Ask at most 2 questions per topic.
+Do not ask about a topic the repo does not contain: the code found for a topic must show a sign of it, such as a query for `database`. Test files are not indexed, so `testing` asks how to test the code that was found. Ask at most 2 questions per topic.
 
 **Diagram 11: How questions are made and checked**
 
@@ -379,7 +379,7 @@ A resume is short, so its full text is sent at once (after personal details are 
 - Validate output with Pydantic. Retry once on invalid JSON, then return a clear error.
 - One request may take 60 seconds. When the main model is busy (`5xx`), too slow or over its limit (`429`), use the backup Gemini model (`GEMINI_BACKUP_MODEL`) for the rest of the call, at most 2 retries in all.
 - If `429` still comes after the retries, use Groq. Groq has a small token limit, so large repo prompts may fail there.
-- Keep prompts in separate, versioned files such as `grade_v1.md`.
+- Keep prompts in separate, versioned files such as `grade_v2.md`.
 - `grade_answers()` takes a list of answers. Follow-ups will later pass a list with one answer.
 
 ## 7. Database design

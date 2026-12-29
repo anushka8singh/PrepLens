@@ -108,6 +108,15 @@ def test_query_has_the_format_for_code_search() -> None:
     assert "task: code retrieval | query: login check" in json.dumps(gemini.requests[0])
 
 
+def test_the_same_query_is_sent_only_once() -> None:
+    gemini = Gemini(vectors(1), vectors(1))
+    first = gemini.embedder.embed_query("login")
+    # A copy for another user shares the saved queries.
+    assert gemini.embedder.reporting_to(lambda call: None).embed_query("login") == first
+    gemini.embedder.embed_query("database")
+    assert len(gemini.requests) == 2
+
+
 def test_waits_as_long_as_google_says() -> None:
     gemini = Gemini(fail(429, WAIT_34), fail(429), vectors(1))
 

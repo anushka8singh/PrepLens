@@ -43,6 +43,7 @@ BATCH_CHUNKS = 50
 BATCH_CHARS = 30_000
 # The model reads 8,192 tokens and silently drops the rest.
 MAX_TEXT_CHARS = 20_000
+MAX_SAVED_QUERIES = 100
 
 
 class Embedder(Protocol):
@@ -69,6 +70,9 @@ class GeminiEmbedder:
         self._model = model
         self._sleep = sleep
         self._on_call: Callable[[LLMCall], None] | None = None
+        # Every project interview uses the same few searches, and each request
+        # counts for the daily limit.
+        self._queries: dict[str, list[float]] = {}
         self._client = genai.Client(
             api_key=api_key,
             http_options=types.HttpOptions(
@@ -90,7 +94,12 @@ class GeminiEmbedder:
 
     def embed_query(self, query: str) -> list[float]:
         # The format for code search from the docs. This model has no task_type.
-        return self._embed([f"task: code retrieval | query: {query}"], "embed_query")[0]
+        if query not in self._queries:
+            if len(self._queries) >= MAX_SAVED_QUERIES:
+                self._queries.clear()
+            text = f"task: code retrieval | query: {query}"
+            self._queries[query] = self._embed([text], "embed_query")[0]
+        return self._queries[query]
 
     def _embed(self, texts: Sequence[str], purpose: str) -> list[list[float]]:
         server_errors = 0

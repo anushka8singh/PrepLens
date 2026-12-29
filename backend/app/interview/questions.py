@@ -73,6 +73,8 @@ class QuestionMaterial(Protocol):
 def make_questions(
     material: QuestionMaterial, question_count: int, llm: LLMClient
 ) -> list[Question]:
+    if len(material.topics) * MAX_PER_TOPIC < question_count:
+        raise NotEnoughQuestionsError("Too few topics for this many questions.")
     kept: list[Question] = []
     for _ in range(MAX_LLM_CALLS):
         per_topic = Counter(question.topic for question in kept)

@@ -53,6 +53,22 @@ MISSING = ("missing", "")
 BAD = ("covered", "words that are not there")
 
 
+def test_code_of_a_project_question_is_sent_but_is_no_proof() -> None:
+    marked = reply(marks(1, ("covered", "helper returns early")))
+    llm = FakeLLMClient(marked, marked)
+    question = item("It is fast.", points=1).model_copy(
+        update={"code": "# helper returns early\n" + "x" * 9_000}
+    )
+    [graded] = grade_answers([question], llm)
+
+    assert graded.score == 0  # the quote is from the code, not from the answer
+    [sent] = sent_items(llm.calls[0].prompt)
+    assert sent["code"].startswith("# helper") and len(sent["code"]) == 8_000
+    llm = FakeLLMClient(reply(marks(1, COVERED)))
+    grade_answers([item(points=1)], llm)
+    assert "code" not in sent_items(llm.calls[0].prompt)[0]
+
+
 # --- Scores ---
 
 
