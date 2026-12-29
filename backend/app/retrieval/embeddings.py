@@ -7,6 +7,7 @@ import random
 import re
 import time
 from collections.abc import Callable, Iterator, Sequence
+from copy import copy
 from functools import lru_cache
 from typing import Any, Protocol
 from uuid import UUID
@@ -15,11 +16,12 @@ import httpx2
 from google import genai
 from google.genai import types
 from google.genai.errors import APIError
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.ingest.chunker import Chunk
+from app.llm.client import LLMCall
 from app.llm.errors import (
     LLMConfigError,
     LLMInvalidOutputError,
@@ -66,6 +68,7 @@ class GeminiEmbedder:
             raise LLMConfigError("GEMINI_EMBEDDING_MODEL is not set. Add it to .env.")
         self._model = model
         self._sleep = sleep
+        self._on_call: Callable[[LLMCall], None] | None = None
         self._client = genai.Client(
             api_key=api_key,
             http_options=types.HttpOptions(
@@ -76,20 +79,27 @@ class GeminiEmbedder:
             ),
         )
 
+    def reporting_to(self, on_call: Callable[[LLMCall], None]) -> "GeminiEmbedder":
+        """The same embedder, but `on_call` hears about every request."""
+        embedder = copy(self)
+        embedder._on_call = on_call
+        return embedder
+
     def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
-        return self._embed(texts) if texts else []
+        return self._embed(texts, "embed_chunks") if texts else []
 
     def embed_query(self, query: str) -> list[float]:
         # The format for code search from the docs. This model has no task_type.
-        return self._embed([f"task: code retrieval | query: {query}"])[0]
+        return self._embed([f"task: code retrieval | query: {query}"], "embed_query")[0]
 
-    def _embed(self, texts: Sequence[str]) -> list[list[float]]:
+    def _embed(self, texts: Sequence[str], purpose: str) -> list[list[float]]:
         server_errors = 0
         for attempt in range(1, MAX_ATTEMPTS + 1):
             try:
-                return self._request(texts)
+                return self._request(texts, purpose)
             except (APIError, httpx2.HTTPError) as error:
                 problem, wait = _explain(error, attempt)
+                self._report(purpose, None, type(problem).__name__)
                 server_errors += isinstance(problem, LLMUnavailableError)
                 if (
                     wait is None
@@ -103,7 +113,7 @@ class GeminiEmbedder:
             self._sleep(wait)
         raise AssertionError("not reached")
 
-    def _request(self, texts: Sequence[str]) -> list[list[float]]:
+    def _request(self, texts: Sequence[str], purpose: str) -> list[list[float]]:
         response = self._client.models.embed_content(
             model=self._model,
             # A plain list of strings would give ONE vector for all of them.
@@ -112,6 +122,8 @@ class GeminiEmbedder:
             ],
             config=types.EmbedContentConfig(output_dimensionality=EMBEDDING_SIZE),
         )
+        usage = response.usage_metadata
+        self._report(purpose, usage.prompt_token_count if usage else None, "ok")
         vectors = [embedding.values or [] for embedding in response.embeddings or []]
         # A wrong count would silently give chunks the vector of other code.
         if len(vectors) != len(texts) or any(len(v) != EMBEDDING_SIZE for v in vectors):
@@ -121,9 +133,18 @@ class GeminiEmbedder:
             )
         return vectors
 
+    def _report(self, purpose: str, tokens: int | None, status: str) -> None:
+        if self._on_call:
+            self._on_call(LLMCall(purpose, self._model, tokens, status))
+
+
+def get_embedder(on_call: Callable[[LLMCall], None] | None = None) -> Embedder:
+    embedder = _shared_embedder()
+    return embedder.reporting_to(on_call) if on_call else embedder
+
 
 @lru_cache
-def get_embedder() -> Embedder:
+def _shared_embedder() -> GeminiEmbedder:
     settings = get_settings()
     return GeminiEmbedder(
         api_key=settings.gemini_api_key.get_secret_value(),
@@ -146,11 +167,16 @@ def add_chunks(db: Session, repo_id: UUID, chunks: Sequence[Chunk]) -> None:
     )
 
 
-def embed_missing(db: Session, repo_id: UUID, embedder: Embedder) -> int:
+def embed_missing(
+    db: Session,
+    repo_id: UUID,
+    embedder: Embedder,
+    on_batch: Callable[[], None] | None = None,
+) -> int:
     """Give a vector to every chunk without one. Returns how many were done.
 
     Each batch is saved at once, so after an error a second call only does the
-    rest and no request is wasted.
+    rest and no request is wasted. `on_batch` runs before each of these commits.
     """
     missing = db.scalars(
         select(RepoChunk)
@@ -163,16 +189,10 @@ def embed_missing(db: Session, repo_id: UUID, embedder: Embedder) -> int:
         vectors = embedder.embed_documents([document_text(chunk) for chunk in batch])
         for chunk, vector in zip(batch, vectors, strict=True):
             chunk.embedding = vector
+        if on_batch:
+            on_batch()
         db.commit()
     return len(missing)
-
-
-def count_missing(db: Session, repo_id: UUID) -> int:
-    return db.scalar(
-        select(func.count())
-        .select_from(RepoChunk)
-        .where(RepoChunk.repo_id == repo_id, RepoChunk.embedding.is_(None))
-    )
 
 
 def document_text(chunk: RepoChunk) -> str:

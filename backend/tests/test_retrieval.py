@@ -1,9 +1,10 @@
 import json
 import logging
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx2
 import pytest
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ingest.chunker import Chunk
@@ -20,7 +21,6 @@ from app.retrieval import embeddings
 from app.retrieval.embeddings import (
     GeminiEmbedder,
     add_chunks,
-    count_missing,
     embed_missing,
 )
 from app.retrieval.search import _search_words, merge_rankings, search
@@ -83,6 +83,23 @@ def test_each_text_is_sent_on_its_own_and_gets_its_own_vector() -> None:
 def test_a_wrong_count_or_size_is_an_error(reply: httpx2.Response) -> None:
     with pytest.raises(LLMInvalidOutputError):
         Gemini(reply).embedder.embed_documents(["a", "b", "c"])
+
+
+def test_every_request_is_reported() -> None:
+    reply = {"embeddings": [{"values": [0.0] * EMBEDDING_SIZE}]}
+    counted = httpx2.Response(200, json=reply | {"usageMetadata": {"promptTokenCount": 7}})
+    gemini = Gemini(fail(503), counted, vectors(1))
+    calls = []
+    embedder = gemini.embedder.reporting_to(calls.append)
+    embedder.embed_documents(["a"])
+    embedder.embed_query("b")
+
+    assert calls == [
+        ("embed_chunks", "test-model", None, "LLMUnavailableError"),
+        ("embed_chunks", "test-model", 7, "ok"),
+        ("embed_query", "test-model", None, "ok"),
+    ]
+    assert gemini.embedder._on_call is None  # the shared embedder is not changed
 
 
 def test_query_has_the_format_for_code_search() -> None:
@@ -171,6 +188,13 @@ def add_code(db: Session, repo: Repo, *codes: str, symbols: tuple = ()) -> None:
         ],
     )
     db.commit()
+
+
+def count_missing(db: Session, repo_id: UUID) -> int:
+    query = select(RepoChunk.id).where(
+        RepoChunk.repo_id == repo_id, RepoChunk.embedding.is_(None)
+    )
+    return len(db.scalars(query).all())
 
 
 def test_embeds_in_batches_and_continues_after_an_error(

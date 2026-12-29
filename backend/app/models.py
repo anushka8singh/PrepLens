@@ -115,6 +115,8 @@ class Repo(Base):
     name: Mapped[str]
     commit_sha: Mapped[str]
     status: Mapped[str] = mapped_column(default=RepoStatus.FETCHING)
+    # Set again by a retry and by every step. Used to find work that is stuck.
+    processing_started_at: Mapped[datetime] = mapped_column(server_default=func.now())
     summary: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     error: Mapped[str | None]
 
@@ -221,9 +223,10 @@ class LLMUsage(Base):
     __table_args__ = (Index(None, "user_id", "created_at"),)
 
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    # Not a foreign key: it stays after the interview is deleted, so deleting
-    # interviews does not reset the daily limit.
+    # Not foreign keys: they stay after the interview or repo is deleted, so
+    # deleting does not reset the daily limit.
     interview_id: Mapped[UUID | None]
+    repo_id: Mapped[UUID | None]
     purpose: Mapped[str]
     model: Mapped[str]
     tokens: Mapped[int | None]

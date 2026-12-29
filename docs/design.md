@@ -396,7 +396,7 @@ Nine tables are enough. Every table also has `id` (UUID) and `created_at`.
 | `sessions` | `user_id`, `type`, `resume_id` or `repo_id`, `status`, `question_count`, `score`, `submitted_at`, `error` | Many per user |
 | `questions` | `session_id`, `position`, `topic`, `difficulty`, `text`, `expected_points` (JSON), `sample_answer`, `source` (JSON), `asked_at`, `parent_question_id` | 6 to 8 per session |
 | `answers` | `question_id` unique, `text`, `input_mode`, `point_results` (JSON), `score`, `feedback`, `disputed` | One per question |
-| `llm_usage` | `user_id`, `purpose`, `model`, `tokens`, `status` | Limits and debugging |
+| `llm_usage` | `user_id`, `purpose`, `model`, `tokens`, `status`, `interview_id` or `repo_id` | Limits and debugging |
 
 **Diagram 14: Tables and their relationships**
 
@@ -537,6 +537,8 @@ These are starting values. Keep them in `.env` and adjust them to your Gemini li
 | Scanned resume | Says no text was found and asks for another file |
 | Private or wrong repo | "Repo not found or private" |
 | No Python/JS/TS in the repo | Says which languages are supported |
+| AI limit reached while indexing a repo | Keeps the finished vectors; a retry continues from there |
+| No AI summary for a repo | The repo is still `ready`; the user writes the description |
 | AI limit reached | Keeps answers safe and shows "Try again in a while" |
 | Grading fails midway | Session becomes `failed`; a retry grades only what is left |
 | Microphone permission denied | Moves the user to typing |

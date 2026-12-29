@@ -11,21 +11,16 @@ import argparse
 import logging
 import sys
 
-from sqlalchemy import exists, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import new_session
-from app.ingest.chunker import chunk_files
-from app.ingest.repo import RepoError, get_github, read_code
+from app.core.errors import AppError
+from app.ingest.repo import RepoError, get_github
+from app.ingest.repo_tasks import claim_repo, run_indexing
 from app.llm.errors import LLMError
-from app.models import Repo, RepoChunk, RepoStatus, User
-from app.retrieval.embeddings import (
-    Embedder,
-    add_chunks,
-    count_missing,
-    embed_missing,
-    get_embedder,
-)
+from app.models import Repo, RepoStatus, User
+from app.retrieval.embeddings import get_embedder
 from app.retrieval.search import search
 
 
@@ -45,7 +40,9 @@ def main() -> int:
             if user is None:
                 print("There is no user with this name.", file=sys.stderr)
                 return 1
-            repo = index_repo(db, user, args.link, embedder)
+            repo = index_repo(db, user, args.link)
+            if repo is None:
+                return 1
             for query in args.query:
                 print(f"\n{query}")
                 for result in search(db, repo.id, query, embedder):
@@ -54,39 +51,22 @@ def main() -> int:
                         f"  {result.similarity:.2f}  {chunk.file_path}:"
                         f"{chunk.start_line}-{chunk.end_line}  {chunk.symbol or '(module)'}"
                     )
-    except (RepoError, LLMError) as error:
+    except (AppError, RepoError, LLMError) as error:
         print(f"{type(error).__name__}: {error}", file=sys.stderr)
         return 1
     return 0
 
 
-def index_repo(db: Session, user: User, link: str, embedder: Embedder) -> Repo:
-    github = get_github()
-    commit = github.latest_commit(link)
-    repo = db.scalar(
-        select(Repo)
-        .where(
-            Repo.user_id == user.id,
-            Repo.url == commit.url,
-            Repo.commit_sha == commit.sha,
-            exists().where(RepoChunk.repo_id == Repo.id),
-        )
-        .limit(1)
-    )
-    if repo is None:
-        chunks = chunk_files(read_code(github.download(commit)).files).chunks
-        repo = Repo(
-            user_id=user.id, url=commit.url, owner=commit.owner, name=commit.name,
-            commit_sha=commit.sha, status=RepoStatus.EMBEDDING,
-        )  # fmt: skip
-        db.add(repo)
-        db.flush()
-        add_chunks(db, repo.id, chunks)
-        db.commit()
-    print(f"{count_missing(db, repo.id)} chunks need a vector", flush=True)
-    embed_missing(db, repo.id, embedder)
-    repo.status = RepoStatus.READY
-    db.commit()
+def index_repo(db: Session, user: User, link: str) -> Repo | None:
+    """The same steps as the API, but we wait for them here."""
+    repo, needs_run = claim_repo(db, user, get_github().latest_commit(link))
+    if needs_run:
+        print("Indexing the repo. This can take some minutes.", flush=True)
+        run_indexing(repo.id, repo.processing_started_at)
+        db.refresh(repo)
+    if repo.status != RepoStatus.READY:
+        print(f"The repo is {repo.status}. {repo.error or ''}", file=sys.stderr)
+        return None
     return repo
 
 

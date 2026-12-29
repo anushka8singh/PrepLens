@@ -43,6 +43,9 @@ _TEST_FILE = re.compile(r"(?:test_.*|.*_test|conftest)\.py|.*\.(?:test|spec)\.\w
 # Hand-written code has short lines. Minified and generated code does not.
 MAX_AVERAGE_LINE = 300
 
+_MANIFEST = re.compile(r"(?:.*/)?(?:package\.json|requirements[^/]*\.txt|pyproject\.toml)")
+MAX_MANIFESTS = 20
+
 _LINK = re.compile(
     r"(?:https?://)?(?:www\.)?github\.com"
     r"/(?P<owner>[a-z0-9][a-z0-9_-]{0,60})/(?P<name>[a-z0-9._-]{1,100}?)(?:\.git)?/?",
@@ -85,6 +88,11 @@ class RepoCode:
     files: list[RepoFile]
     # Code files left out because they are too large, minified or not text.
     skipped: list[str]
+    # For the summary: every path outside the skipped folders, the files that
+    # list packages, and the start page of the repo.
+    paths: list[str]
+    manifests: list[RepoFile]
+    readme: str
 
 
 def parse_link(link: str) -> tuple[str, str]:
@@ -204,12 +212,17 @@ def read_code(data: bytes) -> RepoCode:
     skipped: list[str] = []
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
-            for path, entry in _code_entries(archive):
+            entries = dict(_checked_entries(archive))
+
+            def read(path: str) -> str | None:
                 # The size in the zip's index may be a lie, so the read is capped.
-                with archive.open(entry) as file:
+                with archive.open(entries[path]) as file:
                     content = file.read(max_bytes + 1)
-                text = _to_text(content) if len(content) <= max_bytes else None
-                if text is None:
+                return _decode(content) if len(content) <= max_bytes else None
+
+            for path in filter(_is_wanted, entries):
+                text = read(path)
+                if text is None or _is_minified(text):
                     skipped.append(path)
                 elif text.strip():
                     files.append(RepoFile(path, remove_secrets(text)))
@@ -218,6 +231,15 @@ def read_code(data: bytes) -> RepoCode:
                         "REPO_TOO_LARGE",
                         f"This repo has more than {settings.repo_max_files} code files.",
                     )
+
+            manifests = [path for path in entries if _MANIFEST.fullmatch(path.lower())]
+            # Files near the top first: they describe the whole project.
+            manifests.sort(key=lambda path: (path.count("/"), path))
+            manifests = [
+                RepoFile(path, read(path) or "") for path in manifests[:MAX_MANIFESTS]
+            ]
+            readme = next((p for p in sorted(entries) if p.lower() == "readme.md"), None)
+            readme = remove_secrets(read(readme) or "") if readme else ""
     except (
         zipfile.BadZipFile, zlib.error, EOFError, OSError, RuntimeError, ValueError,
     ):  # fmt: skip
@@ -231,13 +253,19 @@ def read_code(data: bytes) -> RepoCode:
             "No usable code was found. "
             "Python, JavaScript and TypeScript are supported.",
         )
-    return RepoCode(sorted(files, key=lambda file: file.path), sorted(skipped))
+    return RepoCode(
+        files=sorted(files, key=lambda file: file.path),
+        skipped=sorted(skipped),
+        paths=sorted(entries),
+        manifests=manifests,
+        readme=readme,
+    )
 
 
-def _code_entries(
+def _checked_entries(
     archive: zipfile.ZipFile,
 ) -> Iterator[tuple[str, zipfile.ZipInfo]]:
-    """Check the whole zip, then yield the path and entry of each code file."""
+    """Check the whole zip, then yield the files outside the skipped folders."""
     max_mb = get_settings().repo_max_unzipped_mb
     entries = archive.infolist()
     # orig_filename: on Windows, `filename` already has its backslashes changed.
@@ -251,7 +279,13 @@ def _code_entries(
         # GitHub puts everything into one folder: "owner-repo-commit/".
         _, _, path = entry.filename.partition("/")
         is_link = stat.S_ISLNK(entry.external_attr >> 16)
-        if path and not entry.is_dir() and not is_link and _is_wanted(path):
+        folders = PurePosixPath(path.lower()).parts[:-1]
+        if (
+            path
+            and not entry.is_dir()
+            and not is_link
+            and (SKIPPED_FOLDERS | TEST_FOLDERS).isdisjoint(folders)
+        ):
             yield path, entry
 
 
@@ -271,20 +305,21 @@ def _is_wanted(path: str) -> bool:
         and not file.name.startswith(".env")
         and not file.stem.endswith((".min", ".bundle"))
         and not _TEST_FILE.fullmatch(file.name)
-        and (SKIPPED_FOLDERS | TEST_FOLDERS).isdisjoint(file.parts[:-1])
     )
 
 
-def _to_text(content: bytes) -> str | None:
-    """None if this is not text, or not written by a person."""
+def _decode(content: bytes) -> str | None:
+    """None if this is not text."""
     try:
         text = content.decode("utf-8-sig")
     except UnicodeDecodeError:
         return None
     text = text.replace("\r\n", "\n").replace("\r", "\n")
-    if "\x00" in text or len(text) > MAX_AVERAGE_LINE * (text.count("\n") + 1):
-        return None
-    return text
+    return None if "\x00" in text else text
+
+
+def _is_minified(text: str) -> bool:
+    return len(text) > MAX_AVERAGE_LINE * (text.count("\n") + 1)
 
 
 def _api_error(response: httpx.Response) -> RepoError:
