@@ -20,6 +20,9 @@ export type Resume = {
   error: string | null
 }
 
+/** One row of the list of saved resumes. */
+export type SavedResume = Pick<Resume, 'id' | 'status' | 'file_name' | 'created_at'>
+
 type Started = { id: string; status: ResumeStatus }
 
 export function uploadResume(file: File) {
@@ -27,6 +30,11 @@ export function uploadResume(file: File) {
   form.append('file', file)
   return api.post<Started>('/resumes', form)
 }
+
+export const listResumes = (signal?: AbortSignal) =>
+  api.get<SavedResume[]>('/resumes', { signal })
+
+export const deleteResume = (id: string) => api.delete(`/resumes/${id}`)
 
 export const getResume = (id: string, signal?: AbortSignal) =>
   api.get<Resume>(`/resumes/${id}`, { signal })

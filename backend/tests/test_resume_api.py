@@ -1,6 +1,6 @@
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -160,6 +160,44 @@ def test_resume_deleted_during_parsing(llm: Callable) -> None:
     assert fake.calls == []
 
 
+# --- The list ---
+
+
+def test_list_shows_own_resumes_newest_first_without_their_text(
+    asha, new_user, llm, db: Session
+) -> None:
+    llm(PARSED, LLMLimitError("limit"), PARSED)
+    ravi = new_user("ravi")
+    assert asha.get("/api/resumes").json() == []
+    ids = [upload(asha, name=name).json()["id"] for name in ("old.pdf", "new.pdf")]
+    # The clock of the database stands still inside a test.
+    db.get(Resume, UUID(ids[0])).created_at -= timedelta(days=1)
+    db.commit()
+    of_ravi = upload(ravi, name="ravi.pdf").json()["id"]
+
+    response = asha.get("/api/resumes")
+    assert response.status_code == 200
+    assert [set(row) for row in response.json()] == [
+        {"id", "file_name", "status", "created_at"}
+    ] * 2
+    assert [(row["id"], row["file_name"], row["status"]) for row in response.json()] == [
+        (ids[1], "new.pdf", "failed"),
+        (ids[0], "old.pdf", "ready"),
+    ]
+    assert "Library" not in response.text
+    assert [row["id"] for row in ravi.get("/api/resumes").json()] == [of_ravi]
+
+
+def test_list_shows_only_own_stuck_work_as_failed(asha, new_user, llm, db) -> None:
+    llm(PARSED)
+    upload(asha)
+    make_stuck(db, minutes=10.1)
+    new_user("ravi").get("/api/resumes")
+    db.expire_all()
+    assert db.scalars(select(Resume)).one().status == "processing"
+    assert asha.get("/api/resumes").json()[0]["status"] == "failed"
+
+
 # --- Corrections and delete ---
 
 
@@ -246,6 +284,10 @@ def test_another_user_gets_404_and_changes_nothing(
 def test_every_endpoint_needs_a_login(client, method, path, body) -> None:
     response = client.request(method, f"/api/resumes/{uuid4()}{path}", json=body)
     assert result(response) == (401, "NOT_LOGGED_IN")
+
+
+def test_list_needs_a_login(client: TestClient) -> None:
+    assert result(client.get("/api/resumes")) == (401, "NOT_LOGGED_IN")
 
 
 def test_upload_needs_a_login(client: TestClient) -> None:

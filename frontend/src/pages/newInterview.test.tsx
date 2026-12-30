@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 
 import type { ParsedResume, Resume } from '../api/resumes'
 import type { Session } from '../api/sessions'
-import { apiError, heading, json, loggedIn, open, type Answers } from '../test-app'
+import { apiError, heading, json, loggedIn, noContent, open, type Answers } from '../test-app'
 import { splitList } from './ConfirmForm'
 
 const PARSED: ParsedResume = {
@@ -40,6 +40,7 @@ const type = (label: string, value: string) =>
 const user = (more: Answers): Answers => ({
   'GET /auth/me': loggedIn,
   'GET /sessions': json([]),
+  'GET /resumes': json([]),
   ...more,
 })
 
@@ -123,6 +124,104 @@ test('a server problem is not blamed on the file', async () => {
   press('Upload resume')
   expect((await screen.findByRole('alert')).textContent).toBe('Something went wrong.')
   expect(screen.getByLabelText('Resume').hasAttribute('aria-invalid')).toBe(false)
+})
+
+// Saved resumes
+
+const saved = (id: string, file_name: string, status: Resume['status'] = 'ready') => ({
+  id,
+  file_name,
+  status,
+  created_at: '2026-12-28T10:00:00Z',
+})
+
+test('without saved resumes there is only the upload form', async () => {
+  await openUpload()
+  expect(screen.queryByText('Your saved resumes')).toBeNull()
+  expect(screen.queryByRole('list', { name: 'Your saved resumes' })).toBeNull()
+})
+
+test('a saved resume opens its confirm page without an upload', async () => {
+  const { router, sent } = open(
+    '/new/resume',
+    user({
+      'GET /resumes': json([saved('r2', 'new.pdf'), saved('r1', 'my cv.pdf')]),
+      'GET /resumes/r1': json(resume()),
+    }),
+  )
+  await heading('Choose your resume')
+  expect(screen.getByRole('heading', { level: 2, name: 'Upload another resume' })).toBeTruthy()
+  const rows = within(screen.getByRole('list', { name: 'Your saved resumes' })).getAllByRole('listitem')
+  expect(rows[0].textContent).toContain('new.pdf')
+  expect(rows[1].textContent).toContain('28 Dec 2026')
+  fireEvent.click(screen.getByRole('link', { name: 'Use this resume: my cv.pdf' }))
+
+  await screen.findByLabelText('Skills')
+  expect(router.state.location.pathname).toBe('/new/resume/r1/confirm')
+  expect(sent('POST /resumes')).toEqual([])
+})
+
+test('shows which saved resumes are not ready, and updates by itself', async () => {
+  const answers = user({
+    'GET /resumes': json([saved('r1', 'a.pdf', 'processing'), saved('r2', 'b.pdf', 'failed')]),
+  })
+  open('/new/resume', answers)
+  await screen.findByText(/Still reading/)
+  expect(screen.queryByRole('link', { name: /Use this resume/ })).toBeNull()
+  expect(screen.getByText(/Could not be read/)).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Try again: b.pdf' }).getAttribute('href')).toBe(
+    '/new/resume/r2/confirm',
+  )
+  answers['GET /resumes'] = json([saved('r1', 'a.pdf')])
+  expect(
+    await screen.findByRole('link', { name: 'Use this resume: a.pdf' }, { timeout: 3500 }),
+  ).toBeTruthy()
+})
+
+test('deletes a resume only after a confirmation', async () => {
+  const answers = user({
+    'GET /resumes': json([saved('r1', 'cv.pdf')]),
+    'DELETE /resumes/r1': () => {
+      answers['GET /resumes'] = json([])
+      return noContent()
+    },
+  })
+  const { sent } = open('/new/resume', answers)
+  await heading('Choose your resume')
+  press('Delete cv.pdf')
+  expect(screen.getByText(/past interviews and reports stay/)).toBeTruthy()
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Keep it' }))
+  press('Keep it')
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete cv.pdf' }))
+  expect(sent('DELETE /resumes/r1')).toHaveLength(0)
+
+  press('Delete cv.pdf')
+  press('Delete')
+  const message = await screen.findByText('cv.pdf was deleted.')
+  expect(document.activeElement?.contains(message)).toBe(true)
+  await heading('Upload your resume') // it was the last one
+  expect(sent('DELETE /resumes/r1')).toHaveLength(1)
+})
+
+test('a failed delete keeps the resume and says why', async () => {
+  open(
+    '/new/resume',
+    user({
+      'GET /resumes': json([saved('r1', 'cv.pdf')]),
+      'DELETE /resumes/r1': apiError(500, 'SERVER_ERROR', 'Something went wrong.'),
+    }),
+  )
+  await heading('Choose your resume')
+  press('Delete cv.pdf')
+  press('Delete')
+  expect((await screen.findByRole('alert')).textContent).toBe('Something went wrong.')
+  expect(screen.getByText('cv.pdf')).toBeTruthy()
+})
+
+test('the upload form works when the list cannot be loaded', async () => {
+  await openUpload({ 'GET /resumes': apiError(500, 'SERVER_ERROR', 'Something went wrong.') })
+  expect(screen.getByRole('alert').textContent).toBe('Something went wrong.')
+  expect(screen.getByRole('button', { name: 'Upload resume' })).toBeTruthy()
 })
 
 // Confirm

@@ -67,7 +67,7 @@ The user logs in, lands on the dashboard, picks a mode, takes the interview and 
 | Landing | `/` | Learns what the app does | Clicks signup or login |
 | Signup / Login | `/signup`, `/login` | Enters username, email, password (login: username and password) | Account is valid |
 | Dashboard | `/dashboard` | Picks the Resume or Project card, sees past interviews | Clicks a card |
-| Resume input | `/new/resume` | Uploads a PDF | The PDF has been read |
+| Resume input | `/new/resume` | Picks or deletes a saved resume, or uploads a PDF | A saved resume is picked, or the PDF has been read |
 | Project input | `/new/project` | Enters a public repo link, agrees to the privacy notice, watches progress | Indexing is `ready` |
 | Confirm | `/new/:type/:id/confirm` | Corrects the detected skills or tech stack, picks 6, 7 or 8 questions | Clicks Start |
 | Interview | `/interview/:sessionId` | Reads or listens to questions, answers them | Submits |
@@ -432,6 +432,7 @@ All endpoints start with `/api`. Everything needs a login except signup, login, 
 | `POST /auth/reset-password` | Set a new password | 204 |
 | `DELETE /auth/me` | Delete account and all data | 204 |
 | `POST /resumes` | Upload a PDF | 202, `id`, `status` |
+| `GET /resumes` | Saved resumes, newest first, without their text | 200 |
 | `GET /resumes/{id}` | Status and extracted JSON | 200 |
 | `PATCH /resumes/{id}` | Save the user's corrections | 200 |
 | `POST /resumes/{id}/retry` | Retry failed parsing | 202 |

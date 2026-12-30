@@ -1,16 +1,22 @@
 import re
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, UploadFile
-from sqlalchemy import select
+from sqlalchemy import Row, select
 
 from app.auth.dependencies import CurrentUser
 from app.core.database import DbSession
 from app.core.errors import AppError
 from app.ingest.resume import ResumeError, extract_text
-from app.ingest.resume_schemas import ResumeResponse, ResumeStarted, ResumeUpdate
-from app.ingest.resume_tasks import fail_if_stuck, run_parsing
+from app.ingest.resume_schemas import (
+    ResumeListItem,
+    ResumeResponse,
+    ResumeStarted,
+    ResumeUpdate,
+)
+from app.ingest.resume_tasks import fail_if_stuck, fail_stuck_resumes, run_parsing
 from app.models import Resume, ResumeStatus, User
 
 router = APIRouter(prefix="/resumes", tags=["resumes"])
@@ -40,6 +46,18 @@ def upload_resume(
     db.commit()
     tasks.add_task(run_parsing, resume.id, resume.processing_started_at)
     return resume
+
+
+@router.get("", response_model=list[ResumeListItem])
+def list_resumes(user: CurrentUser, db: DbSession) -> Sequence[Row]:
+    fail_stuck_resumes(db, user.id)
+    # Only these columns, so the text of the resumes is not even loaded.
+    query = (
+        select(Resume.id, Resume.file_name, Resume.status, Resume.created_at)
+        .where(Resume.user_id == user.id)
+        .order_by(Resume.created_at.desc(), Resume.id)
+    )
+    return db.execute(query).all()
 
 
 @router.get("/{resume_id}", response_model=ResumeResponse)

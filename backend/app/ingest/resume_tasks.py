@@ -54,6 +54,20 @@ def fail_if_stuck(db: Session, resume: Resume) -> None:
         db.refresh(resume)
 
 
+def fail_stuck_resumes(db: Session, user_id: UUID) -> None:
+    """The same for all resumes of a user. Call this before listing them."""
+    db.execute(
+        update(Resume)
+        .where(
+            Resume.user_id == user_id,
+            Resume.status == ResumeStatus.PROCESSING,
+            Resume.processing_started_at < datetime.now(UTC) - STUCK_AFTER,
+        )
+        .values(status=ResumeStatus.FAILED, error=STUCK_MESSAGE)
+    )
+    db.commit()
+
+
 def _finish(
     db: Session, resume_id: UUID, started_at: datetime, result: dict[str, Any]
 ) -> None:

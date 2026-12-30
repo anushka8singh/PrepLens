@@ -362,6 +362,24 @@ def test_retry_grades_only_answers_without_a_result(asha, llm, db: Session) -> N
     assert [n for n in range(1, 7) if f"number{n}" in retried] == [5, 6]
 
 
+def test_a_saved_resume_works_again_and_its_report_outlives_it(asha, llm) -> None:
+    fake = llm(PARSED, DRAFTS, marks(4, *FULL), marks(2, *HALF), DRAFTS)
+    resume_id = add_resume(asha)
+    first = f"/api/sessions/{create(asha, resume_id).json()['id']}"
+    answer_all(asha, first)
+    asha.post(f"{first}/submit")
+    report = asha.get(f"{first}/report")
+    assert report.status_code == 200
+
+    second = f"/api/sessions/{create(asha, resume_id).json()['id']}"
+    assert asha.get(second).json()["status"] == "ready"
+    assert [call.purpose for call in fake.calls].count("parse_resume") == 1
+
+    assert asha.delete(f"/api/resumes/{resume_id}").status_code == 204
+    assert asha.get(f"{first}/report").json() == report.json()
+    assert asha.get(f"{second}/next").json()["position"] == 1
+
+
 def test_deleted_resume_gives_a_clear_error(asha, llm) -> None:
     llm(PARSED, LLMLimitError("limit"))
     resume_id = add_resume(asha)

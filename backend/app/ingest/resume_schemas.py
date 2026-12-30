@@ -18,6 +18,13 @@ class ResumeStarted(BaseModel):
     status: ResumeStatus
 
 
+class ResumeListItem(ResumeStarted):
+    """For choosing a saved resume. Nothing from inside the resume."""
+
+    file_name: str
+    created_at: datetime
+
+
 class ResumeResponse(ResumeStarted):
     file_name: str
     created_at: datetime

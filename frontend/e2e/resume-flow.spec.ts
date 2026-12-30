@@ -6,6 +6,10 @@ import { signUp } from './sign-up'
 const ANSWER = 'I used an index, so the search was faster.'
 
 test('a new user gets from signup to the report', async ({ page }) => {
+  let uploads = 0
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/resumes')) uploads++
+  })
   await signUp(page, 'asha')
 
   await expect(page.getByText('You have no interviews yet.')).toBeVisible()
@@ -51,6 +55,26 @@ test('a new user gets from signup to the report', async ({ page }) => {
 
   await page.getByRole('link', { name: 'Back to the dashboard' }).click()
   await expect(page.getByRole('link', { name: /^Resume interview/ })).toContainText('42%')
+
+  // A second interview from the saved resume, with its corrections, without an upload.
+  await page.getByRole('link', { name: 'Start a resume interview' }).click()
+  await page.getByRole('link', { name: 'Use this resume: resume.pdf' }).click()
+  await expect(page.getByLabel('Skills')).toHaveValue('Python, SQL, Docker')
+  await page.getByRole('radio', { name: '6' }).check()
+  await page.getByRole('button', { name: 'Start interview' }).click()
+  await expect(page.getByText('Question 1 / 6')).toBeVisible()
+  expect(uploads).toBe(1)
+
+  // The first report still opens after the resume is deleted.
+  await page.getByRole('link', { name: 'Dashboard' }).click()
+  await page.getByRole('link', { name: 'Start a resume interview' }).click()
+  await page.getByRole('button', { name: 'Delete resume.pdf' }).click()
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(page.getByText('resume.pdf was deleted.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Upload your resume' })).toBeVisible()
+  await page.getByRole('link', { name: 'Dashboard' }).click()
+  await page.getByRole('link', { name: /^Resume interview.*42%/ }).click()
+  await expect(page.getByText('From your resume: Library App').first()).toBeVisible()
 
   await page.getByRole('button', { name: 'Log out' }).click()
   await page.goto('/dashboard')

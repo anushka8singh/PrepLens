@@ -8,6 +8,7 @@ import { apiError, heading, json, loggedIn, notLoggedIn, open } from './test-app
 const asUser = {
   'GET /auth/me': loggedIn,
   'GET /sessions': json([]),
+  'GET /resumes': json([]),
   'GET /resumes/7': apiError(500, 'SERVER_ERROR'),
   'GET /repos/7': apiError(500, 'SERVER_ERROR'),
   'GET /sessions/7': apiError(500, 'SERVER_ERROR'),

@@ -5,4 +5,7 @@ export const formatDate = (iso: string) =>
     year: 'numeric',
   })
 
+export const formatDateTime = (iso: string) =>
+  new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+
 export const formatScore = (score: number) => `${Math.round(score)}%`
