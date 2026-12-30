@@ -41,6 +41,9 @@ from app.retrieval.embeddings import get_embedder
 
 logger = logging.getLogger(__name__)
 
+# About four interviews. More would only make the prompt longer.
+MAX_EARLIER_QUESTIONS = 30
+
 WORKING = (SessionStatus.GENERATING, SessionStatus.GRADING)
 
 QUESTIONS_FAILED = "We could not make the questions. Please try again."
@@ -121,8 +124,10 @@ def _make_questions(interview_id: UUID, started_at: datetime) -> None:
         material = _project_material(interview)
     else:
         material = _resume_material(interview)
+    earlier = _earlier_questions(interview)
+    llm = llm_for_user(user_id, interview_id)
     try:
-        questions = make_questions(material, count, llm_for_user(user_id, interview_id))
+        questions = make_questions(material, count, llm, earlier)
     except NotEnoughQuestionsError:
         raise TooLittleMaterialError(interview.type) from None
 
@@ -138,6 +143,29 @@ def _make_questions(interview_id: UUID, started_at: datetime) -> None:
             )
         interview.status = SessionStatus.READY
         db.commit()
+
+
+def _earlier_questions(interview: InterviewSession) -> list[str]:
+    """The user's newest questions on the same resume or repo. Only their texts."""
+    query = (
+        select(Question.text)
+        .join(InterviewSession, Question.session_id == InterviewSession.id)
+        .where(InterviewSession.user_id == interview.user_id)
+        .order_by(InterviewSession.created_at.desc(), Question.position)
+        .limit(MAX_EARLIER_QUESTIONS)
+    )
+    if interview.type == SessionType.PROJECT:
+        # By url, because each commit has its own row in `repos`.
+        url = select(Repo.url).where(
+            Repo.id == interview.repo_id, Repo.user_id == interview.user_id
+        )
+        query = query.join(Repo, InterviewSession.repo_id == Repo.id).where(
+            Repo.user_id == interview.user_id, Repo.url == url.scalar_subquery()
+        )
+    else:
+        query = query.where(InterviewSession.resume_id == interview.resume_id)
+    with new_session() as db:
+        return list(db.scalars(query))
 
 
 def _resume_material(interview: InterviewSession) -> QuestionMaterial:

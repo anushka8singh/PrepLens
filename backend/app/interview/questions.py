@@ -6,6 +6,7 @@ A `QuestionMaterial` knows one kind of input: its topics, prompt and sources.
 
 from collections import Counter
 from collections.abc import Sequence
+from itertools import islice
 from typing import Any, Literal, Protocol, get_args
 
 from pydantic import BaseModel, Field
@@ -71,11 +72,17 @@ class QuestionMaterial(Protocol):
 
 
 def make_questions(
-    material: QuestionMaterial, question_count: int, llm: LLMClient
+    material: QuestionMaterial,
+    question_count: int,
+    llm: LLMClient,
+    earlier: Sequence[str] = (),
 ) -> list[Question]:
+    """`earlier` are questions the user had before. They only come again if there
+    are not enough new ones."""
     if len(material.topics) * MAX_PER_TOPIC < question_count:
         raise NotEnoughQuestionsError("Too few topics for this many questions.")
     kept: list[Question] = []
+    repeats: list[Question] = []
     for _ in range(MAX_LLM_CALLS):
         per_topic = Counter(question.topic for question in kept)
         drafts = material.ask(
@@ -83,17 +90,24 @@ def make_questions(
             count=question_count - len(_pick(kept, material.topics, question_count))
             + EXTRA_QUESTIONS,
             topics=[t for t in material.topics if per_topic[t] < MAX_PER_TOPIC],
-            avoid=[question.text for question in kept],
+            avoid=[*earlier, *(question.text for question in kept)],
         )
         for draft in drafts:
             question = _check(draft, material)
-            if question and not any(_is_duplicate(question, other) for other in kept):
+            if question is None or _is_in(question, kept):
+                continue
+            if any(_is_duplicate(question.text, text) for text in earlier):
+                repeats.append(question)
+            else:
                 kept.append(question)
 
         picked = _pick(kept, material.topics, question_count)
         if len(picked) == question_count:
-            return sorted(picked, key=lambda q: _DIFFICULTY_ORDER.index(q.difficulty))
+            return _easy_first(picked)
 
+    picked = _fill_up(picked, repeats, material.topics, question_count)
+    if len(picked) == question_count:
+        return _easy_first(picked)
     raise NotEnoughQuestionsError(
         f"Only {len(picked)} of {question_count} questions were usable."
     )
@@ -143,6 +157,28 @@ def _pick(
     return [question for one_round in rounds for question in one_round][:count]
 
 
+def _fill_up(
+    picked: Sequence[Question],
+    repeats: Sequence[Question],
+    topics: Sequence[str],
+    count: int,
+) -> list[Question]:
+    """Add repeats, first to the topics that have the fewest questions."""
+    filled = list(picked)
+    for places in range(1, MAX_PER_TOPIC + 1):
+        for topic in topics:
+            if len(filled) == count:
+                return filled
+            if sum(question.topic == topic for question in filled) < places:
+                fitting = (q for q in repeats if q.topic == topic and not _is_in(q, filled))
+                filled.extend(islice(fitting, 1))
+    return filled
+
+
+def _easy_first(questions: Sequence[Question]) -> list[Question]:
+    return sorted(questions, key=lambda q: _DIFFICULTY_ORDER.index(q.difficulty))
+
+
 # Words that say how something is asked, not what it is about.
 _COMMON_WORDS = frozenset(
     """a an and are as at be by can could describe did do does explain for from had
@@ -152,8 +188,12 @@ _COMMON_WORDS = frozenset(
 )
 
 
-def _is_duplicate(first: Question, second: Question) -> bool:
-    a, b = _important_words(first.text), _important_words(second.text)
+def _is_in(question: Question, others: Sequence[Question]) -> bool:
+    return any(_is_duplicate(question.text, other.text) for other in others)
+
+
+def _is_duplicate(first: str, second: str) -> bool:
+    a, b = _important_words(first), _important_words(second)
     if not a or not b:
         return a == b
     return len(a & b) / len(a | b) >= DUPLICATE_SIMILARITY

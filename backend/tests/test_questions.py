@@ -50,9 +50,9 @@ def full_set() -> list[ResumeQuestionDraft]:
     return [draft(topic, name) for topic in TOPICS for name in ("alpha", "beta")]
 
 
-def make(count: int, *replies: ResumeQuestionDrafts):
+def make(count: int, *replies: ResumeQuestionDrafts, earlier: Sequence[str] = ()):
     llm = FakeLLMClient(*replies)
-    return make_questions(ResumeMaterial(RESUME, FACTS), count, llm), llm
+    return make_questions(ResumeMaterial(RESUME, FACTS), count, llm, earlier), llm
 
 
 def fill(*drafts: ResumeQuestionDraft) -> list[str]:
@@ -157,6 +157,60 @@ def test_second_call_asks_only_for_what_is_missing() -> None:
 def test_gives_up_after_two_calls() -> None:
     with pytest.raises(NotEnoughQuestionsError, match="1 of 6"):
         make(6, reply(draft("skills", "a")), reply(draft("skills", "a")))
+
+
+# --- Questions from earlier interviews ---
+
+
+def test_an_earlier_question_is_dropped() -> None:
+    old = "How did you implement JWT login in the Library App?"
+    reworded = draft(
+        "projects", "x", question="How did you build the JWT login for your Library App?"
+    )
+    questions, llm = make(8, reply(reworded, *full_set()), earlier=[old])
+
+    assert reworded.question not in [question.text for question in questions]
+    assert len(llm.calls) == 1
+    asked = llm.calls[0].prompt.split("<already_asked>")[1].split("</already_asked>")[0]
+    assert asked.strip() == old
+
+
+def test_without_earlier_questions_the_prompt_says_none() -> None:
+    _, llm = make(6, reply(*full_set()))
+    assert "<already_asked>\n(none)\n</already_asked>" in llm.calls[0].prompt
+
+
+def test_the_second_call_can_still_bring_new_questions() -> None:
+    earlier = [d.question for d in full_set()]
+    new = [draft(topic, name) for topic in TOPICS for name in ("gamma", "delta")]
+    questions, llm = make(6, reply(*full_set(), new[0]), reply(*new), earlier=earlier)
+
+    assert {q.text for q in questions} <= {d.question for d in new}
+    for text in (*earlier, new[0].question):
+        assert text in llm.calls[1].prompt
+
+
+def test_repeats_fill_only_the_gap() -> None:
+    earlier = [d.question for d in full_set()]
+    new = [draft("projects", "gamma"), draft("projects", "delta"), draft("skills", "gamma")]
+    questions, llm = make(
+        7, reply(*full_set(), *new), reply(*full_set()), earlier=earlier
+    )
+
+    assert len(questions) == 7 and len(llm.calls) == 2
+    texts = [question.text for question in questions]
+    assert len(set(texts)) == 7  # the same repeat came in both calls
+    assert {d.question for d in new} <= set(texts)
+    # The topics without a new question come first, and none gets more than two.
+    per_topic = Counter(question.topic for question in questions)
+    assert set(per_topic) == set(TOPICS)
+    assert max(per_topic.values()) == 2
+
+
+def test_gives_up_when_repeats_are_not_enough_either() -> None:
+    again = draft("skills", "a")
+    with pytest.raises(NotEnoughQuestionsError, match="1 of 6"):
+        make(6, reply(again), reply(again), earlier=[again.question])
 
 
 def test_prompt_has_the_resume_but_no_personal_details() -> None:

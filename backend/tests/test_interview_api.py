@@ -15,7 +15,7 @@ from app.interview.questions import ResumeQuestionDraft, ResumeQuestionDrafts
 from app.llm import usage
 from app.llm.client import LLMCall
 from app.llm.errors import LLMLimitError
-from app.models import Answer, InterviewSession, LLMUsage, Question, User
+from app.models import Answer, InterviewSession, LLMUsage, Question, Resume, User
 from tests.test_resume import PARSED, make_pdf
 from tests.test_resume_api import result
 
@@ -191,7 +191,8 @@ def test_create_needs_an_own_ready_resume(asha, new_user, llm) -> None:
 
 
 def test_daily_limit_counts_deleted_interviews(asha, new_user, llm, db: Session) -> None:
-    llm(PARSED, *[DRAFTS] * 6, PARSED, DRAFTS)
+    # The same questions again cost a second call, except in the first interview.
+    llm(PARSED, *[DRAFTS] * (1 + 5 * 2), PARSED, DRAFTS)
     resume_id = add_resume(asha)
     user_id = db.scalars(select(User)).one().id
     for _ in range(5):
@@ -363,7 +364,7 @@ def test_retry_grades_only_answers_without_a_result(asha, llm, db: Session) -> N
 
 
 def test_a_saved_resume_works_again_and_its_report_outlives_it(asha, llm) -> None:
-    fake = llm(PARSED, DRAFTS, marks(4, *FULL), marks(2, *HALF), DRAFTS)
+    fake = llm(PARSED, DRAFTS, marks(4, *FULL), marks(2, *HALF), DRAFTS, DRAFTS)
     resume_id = add_resume(asha)
     first = f"/api/sessions/{create(asha, resume_id).json()['id']}"
     answer_all(asha, first)
@@ -378,6 +379,83 @@ def test_a_saved_resume_works_again_and_its_report_outlives_it(asha, llm) -> Non
     assert asha.delete(f"/api/resumes/{resume_id}").status_code == 204
     assert asha.get(f"{first}/report").json() == report.json()
     assert asha.get(f"{second}/next").json()["position"] == 1
+
+
+def drafts(*names: str) -> ResumeQuestionDrafts:
+    """Two usable questions for each topic, different for other names."""
+    return ResumeQuestionDrafts(
+        questions=[
+            base.model_copy(update={"question": f"Why {name}{base.topic}?"})
+            for base, name in zip(DRAFTS.questions, names * len(TOPICS), strict=True)
+        ]
+    )
+
+
+def texts_of(db: Session, url: str) -> set[str]:
+    query = select(Question.text).where(Question.session_id == UUID(url.split("/")[-1]))
+    return set(db.scalars(query))
+
+
+def test_a_second_interview_has_other_questions(asha, llm, db: Session) -> None:
+    both = drafts("alpha", "beta").questions + drafts("gamma", "delta").questions
+    fake = llm(PARSED, DRAFTS, ResumeQuestionDrafts(questions=both))
+    resume_id = add_resume(asha)
+    first = f"/api/sessions/{create(asha, resume_id).json()['id']}"
+    answer_next(asha, first, "PRIVATE-ANSWER")
+    second = f"/api/sessions/{create(asha, resume_id).json()['id']}"
+
+    old, new = texts_of(db, first), texts_of(db, second)
+    assert len(old) == len(new) == 6 and not old & new
+    prompt = fake.calls[-1].prompt
+    assert all(text in prompt for text in old)
+    assert "SECRET" not in prompt and "PRIVATE-ANSWER" not in prompt
+
+
+def test_only_own_questions_on_the_same_resume_are_earlier(
+    asha, new_user, llm, db: Session
+) -> None:
+    fake = llm(PARSED, DRAFTS, PARSED, DRAFTS, PARSED, DRAFTS)
+    ravi = new_user("ravi")
+    for client in (asha, asha, ravi):  # three resumes with the same content
+        start(client)
+        assert "<already_asked>\n(none)\n" in fake.calls[-1].prompt
+
+    # Not even if a row of another user points to this resume.
+    asha_id = db.scalars(select(User.id).where(User.username == "asha")).one()
+    own = db.scalars(select(Resume).where(Resume.user_id == asha_id)).first()
+    for interview in db.scalars(select(InterviewSession)):
+        if interview.user_id == asha_id:
+            interview.resume_id = None
+        else:
+            interview.resume_id = own.id
+    db.commit()
+    fake = llm(DRAFTS)
+    create(asha, str(own.id))
+    assert "<already_asked>\n(none)\n" in fake.calls[-1].prompt
+
+
+def test_only_the_newest_30_questions_are_earlier(asha, llm, db: Session) -> None:
+    fake = llm(PARSED, DRAFTS)
+    resume_id = add_resume(asha)
+    user_id = db.scalars(select(User.id)).one()
+    for age in range(5):
+        interview = InterviewSession(
+            user_id=user_id, type="resume", resume_id=UUID(resume_id), question_count=8,
+            status="completed", created_at=datetime.now(UTC) - timedelta(days=age + 2),
+        )  # fmt: skip
+        interview.questions = [
+            Question(
+                position=n, topic="skills", difficulty="easy", text=f"old{age}n{n}?",
+                expected_points=["a"], sample_answer="b", source={},
+            )
+            for n in range(1, 9)
+        ]  # fmt: skip
+        db.add(interview)
+    db.commit()
+
+    create(asha, resume_id)
+    prompt = fake.calls[-1].prompt
+    assert [prompt.count(f"old{age}n") for age in range(5)] == [8, 8, 8, 6, 0]
 
 
 def test_deleted_resume_gives_a_clear_error(asha, llm) -> None:

@@ -23,7 +23,7 @@ from app.interview.project_questions import (
 from app.interview.questions import NotEnoughQuestionsError, make_questions
 from app.llm.errors import LLMLimitError
 from app.llm.fake import FakeLLMClient
-from app.models import Question, Repo, RepoChunk, User
+from app.models import InterviewSession, Question, Repo, RepoChunk, User
 from app.retrieval.embeddings import add_chunks, embed_missing
 from tests.test_database import new_repo, new_user
 from tests.test_resume_api import result
@@ -321,6 +321,61 @@ def test_a_full_project_interview(
     source = report["questions"][0]["source"]
     assert source["file"].startswith("app/") and "PRIVATE-CODE" in source["code"]
     assert source["end_line"] == source["start_line"] + 2
+
+
+def test_a_new_commit_still_knows_the_earlier_questions(
+    asha, new_user, llm, db: Session, project: Repo, embedder
+) -> None:
+    def other(repo: Repo) -> ProjectQuestionDrafts:
+        drafts = good_drafts(db, repo)
+        for item in drafts.questions:
+            item.question = item.question.replace("return a string", "exist at all")
+        return drafts
+
+    def asked(repo: Repo) -> set[str]:
+        query = (
+            select(Question.text)
+            .join(InterviewSession)
+            .where(InterviewSession.repo_id == repo.id)
+        )
+        return set(db.scalars(query))
+
+    # Another user has a repo with the same url and other questions.
+    new_user("ravi")
+    ravi = db.scalars(select(User).where(User.username == "ravi")).one()
+    of_ravi = add_project(db, ravi)
+    db.add(
+        InterviewSession(
+            user_id=ravi.id, type="project", repo_id=of_ravi.id, question_count=6,
+            questions=[
+                Question(
+                    position=1, topic="testing", difficulty="easy", text="RAVI-QUESTION?",
+                    expected_points=["a"], sample_answer="b", source={},
+                )
+            ],
+        )
+    )  # fmt: skip
+    owner = db.get(User, project.user_id)
+    new_commit = add_project(db, owner)
+    new_commit.commit_sha = "b" * 40
+    unrelated = add_project(db, owner)
+    unrelated.url = "https://github.com/asha/other"
+    db.commit()
+    assert project.url == new_commit.url == of_ravi.url
+
+    fake = llm(good_drafts(db, project), other(new_commit), good_drafts(db, unrelated))
+    assert create(asha, project.id).status_code == 202
+    assert create(asha, new_commit.id).status_code == 202
+    assert create(asha, unrelated.id).status_code == 202
+
+    first, second, third = (call.prompt for call in fake.calls)
+    assert "<already_asked>\n(none)\n" in first
+    assert len(asked(project)) == 6 and len(asked(new_commit)) == 6
+    assert all(text in second for text in asked(project))
+    assert not asked(project) & asked(new_commit)
+    assert "<already_asked>\n(none)\n" in third
+    assert "RAVI-QUESTION" not in first + second + third
+    assert "SECRET" not in second
 
 
 def test_bad_questions_never_reach_the_user(asha, llm, db, project: Repo, embedder) -> None:
