@@ -41,6 +41,10 @@ from app.retrieval.embeddings import get_embedder
 
 logger = logging.getLogger(__name__)
 
+# A practice interview is short and about the weakest topics of an earlier one.
+PRACTICE_QUESTIONS = 4
+PRACTICE_TOPICS = 3
+
 # About four interviews. More would only make the prompt longer.
 MAX_EARLIER_QUESTIONS = 30
 
@@ -57,6 +61,9 @@ NOT_ENOUGH_QUESTIONS = {
         "Please try again with fewer questions, or use a larger project."
     ),
 }
+NOT_ENOUGH_PRACTICE = (
+    "We could not make enough good questions on these topics. Please try again."
+)
 SOURCE_DELETED = (
     "The resume or repo of this interview was deleted. Please start a new one."
 )
@@ -68,11 +75,11 @@ class SourceDeletedError(Exception):
 
 
 class TooLittleMaterialError(Exception):
-    """Not enough good questions. The user hears it in words that fit the type."""
+    """Not enough good questions. `message` tells the user what to do."""
 
-    def __init__(self, session_type: str) -> None:
+    def __init__(self, message: str) -> None:
         super().__init__()
-        self.session_type = session_type
+        self.message = message
 
 
 def run_question_making(interview_id: UUID, started_at: datetime) -> None:
@@ -82,7 +89,7 @@ def run_question_making(interview_id: UUID, started_at: datetime) -> None:
     except Exception as error:
         message = QUESTIONS_FAILED
         if isinstance(error, TooLittleMaterialError):
-            message = NOT_ENOUGH_QUESTIONS[error.session_type]
+            message = error.message
         elif isinstance(error, SourceDeletedError):
             message = SOURCE_DELETED
         _fail(interview_id, SessionStatus.GENERATING, started_at, error, message)
@@ -127,9 +134,21 @@ def _make_questions(interview_id: UUID, started_at: datetime) -> None:
     earlier = _earlier_questions(interview)
     llm = llm_for_user(user_id, interview_id)
     try:
-        questions = make_questions(material, count, llm, earlier)
+        if interview.topics is None:
+            questions = make_questions(material, count, llm, earlier)
+        else:
+            questions = make_questions(
+                material,
+                count,
+                llm,
+                earlier,
+                only_topics=interview.topics,
+                max_per_topic=PRACTICE_QUESTIONS,  # there may be only one weak topic
+            )
     except NotEnoughQuestionsError:
-        raise TooLittleMaterialError(interview.type) from None
+        practice = interview.topics is not None
+        message = NOT_ENOUGH_PRACTICE if practice else NOT_ENOUGH_QUESTIONS[interview.type]
+        raise TooLittleMaterialError(message) from None
 
     with new_session() as db:
         interview = _lock_run(db, interview_id, SessionStatus.GENERATING, started_at)

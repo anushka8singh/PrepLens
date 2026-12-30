@@ -38,6 +38,11 @@ QUESTIONS = [
     ("projects", "What made the book search fast?", "Made book search faster with an index"),
     ("skills", "When do you prefer a list over a dictionary in Python?", "Python, SQL"),
     ("skills", "Explain an outer join.", "Python, SQL"),
+    # Only the practice interview gets this far in the list.
+    ("skills", "How would you test a Python function that reads a file?", "Python, SQL"),
+    ("skills", "Why can a SQL query with a subquery be slow?", "Python, SQL"),
+    ("skills", "What does a Python generator save?", "Python, SQL"),
+    ("skills", "When would you add a second index to a table?", "Python, SQL"),
     ("cs_fundamentals", "What happens during a context switch?", "Python, SQL"),
     ("cs_fundamentals", "Why does binary search need sorted data?", "Python, SQL"),
     ("behavioral", "Tell me about a deadline you missed.", "Library App"),

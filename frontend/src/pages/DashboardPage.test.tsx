@@ -6,6 +6,7 @@ import { apiError, json, loggedIn, open } from '../test-app'
 const session = (more: Partial<Session>): Session => ({
   id: 'a',
   type: 'resume',
+  practice: false,
   status: 'completed',
   question_count: 7,
   answered: 7,
@@ -74,7 +75,15 @@ test('lists only weak topics, with readable names', async () => {
   )
   expect(await screen.findByText('CS fundamentals')).toBeTruthy()
   expect(screen.getByText('31%')).toBeTruthy()
+  expect(screen.getByText('from 2 questions')).toBeTruthy()
   expect(screen.queryByText('Projects')).toBeNull()
+})
+
+test('marks practice interviews', async () => {
+  dashboard([session({ practice: true }), session({ id: 'b', type: 'project', practice: true })])
+  expect(await screen.findByText('Practice from your resume')).toBeTruthy()
+  expect(screen.getByText('Practice from your project')).toBeTruthy()
+  expect(screen.queryByText('Resume interview')).toBeNull()
 })
 
 test('says when no topic is weak', async () => {

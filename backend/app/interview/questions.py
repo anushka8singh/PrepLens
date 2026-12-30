@@ -76,10 +76,18 @@ def make_questions(
     question_count: int,
     llm: LLMClient,
     earlier: Sequence[str] = (),
+    only_topics: Sequence[str] | None = None,
+    max_per_topic: int = MAX_PER_TOPIC,
 ) -> list[Question]:
     """`earlier` are questions the user had before. They only come again if there
-    are not enough new ones."""
-    if len(material.topics) * MAX_PER_TOPIC < question_count:
+    are not enough new ones.
+
+    `only_topics` limits the questions to these, most important first.
+    """
+    topics = material.topics
+    if only_topics is not None:
+        topics = [topic for topic in only_topics if topic in material.topics]
+    if len(topics) * max_per_topic < question_count:
         raise NotEnoughQuestionsError("Too few topics for this many questions.")
     kept: list[Question] = []
     repeats: list[Question] = []
@@ -87,25 +95,25 @@ def make_questions(
         per_topic = Counter(question.topic for question in kept)
         drafts = material.ask(
             llm,
-            count=question_count - len(_pick(kept, material.topics, question_count))
+            count=question_count - len(_pick(kept, topics, question_count, max_per_topic))
             + EXTRA_QUESTIONS,
-            topics=[t for t in material.topics if per_topic[t] < MAX_PER_TOPIC],
+            topics=[t for t in topics if per_topic[t] < max_per_topic],
             avoid=[*earlier, *(question.text for question in kept)],
         )
         for draft in drafts:
             question = _check(draft, material)
-            if question is None or _is_in(question, kept):
+            if question is None or question.topic not in topics or _is_in(question, kept):
                 continue
             if any(_is_duplicate(question.text, text) for text in earlier):
                 repeats.append(question)
             else:
                 kept.append(question)
 
-        picked = _pick(kept, material.topics, question_count)
+        picked = _pick(kept, topics, question_count, max_per_topic)
         if len(picked) == question_count:
             return _easy_first(picked)
 
-    picked = _fill_up(picked, repeats, material.topics, question_count)
+    picked = _fill_up(picked, repeats, topics, question_count, max_per_topic)
     if len(picked) == question_count:
         return _easy_first(picked)
     raise NotEnoughQuestionsError(
@@ -139,10 +147,10 @@ def _check(draft: QuestionDraft, material: QuestionMaterial) -> Question | None:
 
 
 def _pick(
-    questions: Sequence[Question], topics: Sequence[str], count: int
+    questions: Sequence[Question], topics: Sequence[str], count: int, max_per_topic: int
 ) -> list[Question]:
-    """Take one question from each topic, then a second one, up to `count`."""
-    rounds: list[list[Question]] = [[] for _ in range(MAX_PER_TOPIC)]
+    """Take one question from each topic, then a second one, and so on up to `count`."""
+    rounds: list[list[Question]] = [[] for _ in range(max_per_topic)]
     for topic in topics:
         waiting = [question for question in questions if question.topic == topic]
         used: set[str] = set()
@@ -162,10 +170,11 @@ def _fill_up(
     repeats: Sequence[Question],
     topics: Sequence[str],
     count: int,
+    max_per_topic: int,
 ) -> list[Question]:
     """Add repeats, first to the topics that have the fewest questions."""
     filled = list(picked)
-    for places in range(1, MAX_PER_TOPIC + 1):
+    for places in range(1, max_per_topic + 1):
         for topic in topics:
             if len(filled) == count:
                 return filled
@@ -233,7 +242,7 @@ class ResumeMaterial:
         self, llm: LLMClient, count: int, topics: Sequence[str], avoid: Sequence[str]
     ) -> Sequence[QuestionDraft]:
         prompt = render_prompt(
-            "resume_questions_v1",
+            "resume_questions_v2",
             count=str(count),
             topics=", ".join(topics),
             already_asked="\n".join(avoid) or "(none)",

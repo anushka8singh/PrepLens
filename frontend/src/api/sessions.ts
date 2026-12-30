@@ -11,6 +11,8 @@ export type SessionStatus =
 export type Session = {
   id: string
   type: 'resume' | 'project'
+  /** A short interview on the weak topics of an earlier one. */
+  practice: boolean
   status: SessionStatus
   question_count: number
   answered: number
@@ -37,6 +39,10 @@ export const createSession = (data: {
   source_id: string
   question_count: number
 }) => api.post<{ id: string; status: SessionStatus }>('/sessions', data)
+
+/** Starts a new interview on the weak topics of this finished one. */
+export const practiseWeakTopics = (id: string) =>
+  api.post<{ id: string; status: SessionStatus }>(`/sessions/${id}/practice`)
 
 export const retrySession = (id: string) =>
   api.post<{ id: string; status: SessionStatus }>(`/sessions/${id}/retry`)

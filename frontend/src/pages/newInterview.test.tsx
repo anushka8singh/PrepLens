@@ -25,6 +25,7 @@ const resume = (more: Partial<Resume> = {}): Resume => ({
 const session = (more: Partial<Session> = {}): Session => ({
   id: 's1',
   type: 'resume',
+  practice: false,
   status: 'generating',
   question_count: 7,
   answered: 0,

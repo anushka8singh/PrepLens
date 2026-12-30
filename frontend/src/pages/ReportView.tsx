@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, type ReactNode } from 'react'
+import { useNavigate } from 'react-router'
 
 import {
   disputeAnswer,
@@ -8,6 +9,7 @@ import {
   type QuestionReport,
   type Report,
 } from '../api/report'
+import { practiseWeakTopics } from '../api/sessions'
 import { Button, ButtonLink } from '../components/Button'
 import { Card } from '../components/Card'
 import { CodeBlock } from '../components/CodeBlock'
@@ -34,6 +36,7 @@ export function ReportView({ report }: { report: Report }) {
               ? report.weak_topics.map(topicName).join(', ')
               : 'None. Every topic is at 50% or more.'}
           </p>
+          {report.weak_topics.length > 0 && <PractiseButton sessionId={report.id} />}
         </Card>
         <Card>
           <h2 className="text-xl font-semibold">Topic scores</h2>
@@ -73,6 +76,30 @@ export function ReportView({ report }: { report: Report }) {
           Back to the dashboard
         </ButtonLink>
       </div>
+    </div>
+  )
+}
+
+function PractiseButton({ sessionId }: { sessionId: string }) {
+  const navigate = useNavigate()
+  const client = useQueryClient()
+  const practise = useMutation({
+    mutationFn: () => practiseWeakTopics(sessionId),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['sessions'] }),
+  })
+
+  return (
+    <div className="mt-5 flex flex-col items-start gap-3">
+      {practise.error && <StatusMessage tone="error">{practise.error.message}</StatusMessage>}
+      <Button
+        disabled={practise.isPending}
+        onClick={() =>
+          practise.mutate(undefined, { onSuccess: ({ id }) => navigate(`/interview/${id}`) })
+        }
+      >
+        {practise.isPending ? 'Starting...' : 'Practise weak topics'}
+      </Button>
+      <p className="text-muted">4 new questions on your weakest topics.</p>
     </div>
   )
 }

@@ -56,6 +56,20 @@ test('a new user gets from signup to the report', async ({ page }) => {
   await page.getByRole('link', { name: 'Back to the dashboard' }).click()
   await expect(page.getByRole('link', { name: /^Resume interview/ })).toContainText('42%')
 
+  // The empty answer made one topic weak. Practise only that one.
+  await page.getByRole('link', { name: /^Resume interview/ }).click()
+  await page.getByRole('button', { name: 'Practise weak topics' }).click()
+  for (let n = 1; n <= 4; n++) {
+    await expect(page.getByText(`Question ${n} / 4`)).toBeVisible()
+    await expect(page.getByText('Topic: Skills')).toBeVisible()
+    await page.getByLabel('Your answer').fill(ANSWER)
+    await page.getByRole('button', { name: n < 4 ? 'Next' : 'Submit' }).click()
+  }
+  await expect(page.getByText('Overall score')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Practise weak topics' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Back to the dashboard' }).click()
+  await expect(page.getByRole('link', { name: 'Practice from your resume' })).toContainText('50%')
+
   // A second interview from the saved resume, with its corrections, without an upload.
   await page.getByRole('link', { name: 'Start a resume interview' }).click()
   await page.getByRole('link', { name: 'Use this resume: resume.pdf' }).click()

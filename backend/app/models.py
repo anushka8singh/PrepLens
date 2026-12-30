@@ -159,6 +159,8 @@ class InterviewSession(Base):
     # Set again by a submit or retry. Used to find work that is stuck.
     processing_started_at: Mapped[datetime] = mapped_column(server_default=func.now())
     question_count: Mapped[int]
+    # Only for practice: the topics to ask about, weakest first.
+    topics: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
     score: Mapped[float | None]
     submitted_at: Mapped[datetime | None]
     error: Mapped[str | None]

@@ -458,6 +458,121 @@ def test_only_the_newest_30_questions_are_earlier(asha, llm, db: Session) -> Non
     assert [prompt.count(f"old{age}n") for age in range(5)] == [8, 8, 8, 6, 0]
 
 
+# --- Practice on weak topics ---
+
+
+def finished(db: Session, scores: dict[str, float], **source: object) -> str:
+    """The URL of a graded interview of asha with these topic scores."""
+    asha_id = db.scalars(select(User.id).where(User.username == "asha")).one()
+    interview = InterviewSession(
+        user_id=asha_id, type="resume", question_count=len(scores), status="completed",
+        submitted_at=datetime.now(UTC), created_at=datetime.now(UTC) - timedelta(days=2),
+        **source,
+    )  # fmt: skip
+    interview.questions = [
+        Question(
+            position=n, topic=topic, difficulty="easy", text=f"Old {topic}?",
+            expected_points=["SECRET-POINT"], sample_answer="SECRET-SAMPLE", source={},
+            answer=Answer(text="PRIVATE-ANSWER", score=score, point_results=[], feedback="x"),
+        )
+        for n, (topic, score) in enumerate(scores.items(), start=1)
+    ]  # fmt: skip
+    db.add(interview)
+    db.commit()
+    return f"/api/sessions/{interview.id}"
+
+
+def on_topic(topic: str, *names: str) -> list[ResumeQuestionDraft]:
+    return [
+        DRAFTS.questions[0].model_copy(
+            update={"topic": topic, "question": f"Why {name}{topic}?"}
+        )
+        for name in names
+    ]
+
+
+def newest_topics(db: Session, url: str) -> list[str]:
+    query = select(Question.topic).where(Question.session_id == UUID(url.split("/")[-1]))
+    return sorted(db.scalars(query))
+
+
+def test_practice_asks_four_questions_on_the_weak_topic(asha, llm, db: Session) -> None:
+    drafts = ResumeQuestionDrafts(questions=on_topic("skills", "a", "b", "c", "d"))
+    fake = llm(PARSED, drafts)
+    old = finished(db, {"projects": 50, "skills": 49.9}, resume_id=UUID(add_resume(asha)))
+
+    response = asha.post(f"{old}/practice")
+    assert response.status_code == 202
+    assert set(response.json()) == {"id", "status"}
+    url = f"/api/sessions/{response.json()['id']}"
+    body = asha.get(url).json()
+    assert (body["status"], body["question_count"], body["practice"]) == ("ready", 4, True)
+    assert asha.get(old).json()["practice"] is False
+    assert newest_topics(db, url) == ["skills"] * 4
+
+    prompt = fake.calls[-1].prompt
+    assert "Use only these topics: skills\n" in prompt and "Old skills?" in prompt
+    assert "SECRET" not in prompt and "PRIVATE-ANSWER" not in prompt
+
+
+def test_practice_uses_the_three_weakest_topics_also_in_a_retry(
+    asha, llm, db: Session
+) -> None:
+    llm(PARSED, LLMLimitError("limit"))
+    scores = {"projects": 40, "skills": 10, "behavioral": 30, "experience": 20, "cs_fundamentals": 90}
+    old = finished(db, scores, resume_id=UUID(add_resume(asha)))
+    url = f"/api/sessions/{asha.post(f'{old}/practice').json()['id']}"
+    assert asha.get(url).json()["status"] == "failed"
+
+    # The scores no longer matter: the retry uses the saved topics.
+    for answer in db.scalars(select(Answer)):
+        answer.score = 100
+    db.commit()
+    fake = llm(DRAFTS)
+    assert asha.post(f"{url}/retry").status_code == 202
+    assert "Use only these topics: skills, experience, behavioral\n" in fake.calls[0].prompt
+    assert newest_topics(db, url) == ["behavioral", "experience", "skills", "skills"]
+
+
+def test_practice_without_enough_questions_says_so(asha, llm, db: Session) -> None:
+    few = ResumeQuestionDrafts(questions=on_topic("skills", "a"))
+    llm(PARSED, few, few)
+    old = finished(db, {"skills": 0}, resume_id=UUID(add_resume(asha)))
+    url = f"/api/sessions/{asha.post(f'{old}/practice').json()['id']}"
+    assert asha.get(url).json()["error"] == tasks.NOT_ENOUGH_PRACTICE
+
+
+def test_practice_errors(asha, new_user, llm, db: Session, no_background) -> None:
+    llm(PARSED)
+    resume_id = UUID(add_resume(asha))
+    good = finished(db, {"skills": 50}, resume_id=resume_id)
+    weak = finished(db, {"skills": 0}, resume_id=resume_id)
+    assert result(asha.post(f"{good}/practice")) == (409, "NO_WEAK_TOPICS")
+    ravi = new_user("ravi")
+    assert result(ravi.post(f"{weak}/practice")) == (404, "SESSION_NOT_FOUND")
+
+    interview = db.get(InterviewSession, UUID(weak.split("/")[-1]))
+    for status in ("generating", "ready", "in_progress", "grading", "failed"):
+        interview.status = status
+        db.commit()
+        assert result(asha.post(f"{weak}/practice")) == (409, "NOT_FINISHED")
+    interview.status = "completed"
+    db.commit()
+
+    for _ in range(5):
+        assert asha.post(f"{weak}/practice").status_code == 202
+    assert result(asha.post(f"{weak}/practice")) == (429, "DAILY_LIMIT")
+
+    asha.delete(f"/api/resumes/{resume_id}")
+    assert result(asha.post(f"{weak}/practice")) == (409, "SOURCE_DELETED")
+    assert result(asha.post(f"/api/sessions/{uuid4()}/practice")) == (404, "SESSION_NOT_FOUND")
+
+
+def test_practice_needs_a_login(client: TestClient) -> None:
+    response = client.post(f"/api/sessions/{uuid4()}/practice")
+    assert result(response) == (401, "NOT_LOGGED_IN")
+
+
 def test_deleted_resume_gives_a_clear_error(asha, llm) -> None:
     llm(PARSED, LLMLimitError("limit"))
     resume_id = add_resume(asha)

@@ -167,3 +167,27 @@ test('a project report shows the code of each question as text', async () => {
   expect(card.queryByText(/From your resume/)).toBeNull()
   expect(screen.getByRole('link', { name: 'Practise again' }).getAttribute('href')).toBe('/new/project')
 })
+
+test('practises the weak topics in a new interview', async () => {
+  const { router, sent } = openReport({
+    'POST /sessions/s1/practice': json({ id: 's2', status: 'generating' }, 202),
+    'GET /sessions/s2': json({ id: 's2', type: 'resume', status: 'generating', question_count: 4, answered: 0 }),
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'Practise weak topics' }))
+  await screen.findByText('Making your questions...')
+  expect(router.state.location.pathname).toBe('/interview/s2')
+  expect(sent('POST /sessions/s1/practice')).toEqual([undefined])
+})
+
+test('says why the practice cannot start', async () => {
+  openReport({ 'POST /sessions/s1/practice': apiError(409, 'SOURCE_DELETED', 'It was deleted.') })
+  fireEvent.click(await screen.findByRole('button', { name: 'Practise weak topics' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('It was deleted.')
+  expect(screen.getByRole('button', { name: 'Practise weak topics' })).toBeTruthy()
+})
+
+test('there is no practice without a weak topic', async () => {
+  openReport({ 'GET /sessions/s1/report': json({ ...REPORT, weak_topics: [] }) })
+  await screen.findByText(/None. Every topic/)
+  expect(screen.queryByRole('button', { name: 'Practise weak topics' })).toBeNull()
+})

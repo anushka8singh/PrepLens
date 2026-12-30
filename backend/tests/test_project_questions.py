@@ -1,6 +1,7 @@
 import json
 import re
 from collections.abc import Callable
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -23,7 +24,7 @@ from app.interview.project_questions import (
 from app.interview.questions import NotEnoughQuestionsError, make_questions
 from app.llm.errors import LLMLimitError
 from app.llm.fake import FakeLLMClient
-from app.models import InterviewSession, Question, Repo, RepoChunk, User
+from app.models import Answer, InterviewSession, Question, Repo, RepoChunk, User
 from app.retrieval.embeddings import add_chunks, embed_missing
 from tests.test_database import new_repo, new_user
 from tests.test_resume_api import result
@@ -376,6 +377,45 @@ def test_a_new_commit_still_knows_the_earlier_questions(
     assert "<already_asked>\n(none)\n" in third
     assert "RAVI-QUESTION" not in first + second + third
     assert "SECRET" not in second
+
+
+def test_practice_on_a_weak_topic_of_a_project(
+    asha, llm, db: Session, project: Repo, embedder
+) -> None:
+    old = InterviewSession(
+        user_id=project.user_id, type="project", repo_id=project.id, question_count=6,
+        status="completed", submitted_at=datetime.now(UTC),
+        questions=[
+            Question(
+                position=1, topic="database", difficulty="easy", text="Old one?",
+                expected_points=["a"], sample_answer="b", source={},
+                answer=Answer(text="x", score=0, point_results=[], feedback="x"),
+            )
+        ],
+    )  # fmt: skip
+    db.add(old)
+    db.commit()
+    drafts = good_drafts(db, project)
+    base = [item for item in drafts.questions if item.topic == "database"]
+    endings = ["exist", "return early", "need no input", "ignore every error"]
+    drafts.questions = [
+        item.model_copy(
+            update={"question": item.question.replace("return a string", ending)}
+        )
+        for item, ending in zip(base * 2, endings, strict=True)
+    ]
+    fake = llm(drafts)
+    url = f"/api/sessions/{asha.post(f'/api/sessions/{old.id}/practice').json()['id']}"
+    assert asha.get(url).json()["status"] == "ready"
+    topics = db.scalars(select(Question.topic).where(Question.text != "Old one?")).all()
+    assert topics == ["database"] * 4
+    prompt = fake.calls[0].prompt
+    assert "Use only these topics: database\n" in prompt
+    assert "do_database1" in prompt and "do_auth_security1" not in prompt
+
+    assert asha.delete(f"/api/repos/{project.id}").status_code == 204
+    gone = asha.post(f"/api/sessions/{old.id}/practice")
+    assert result(gone) == (409, "SOURCE_DELETED")
 
 
 def test_bad_questions_never_reach_the_user(asha, llm, db, project: Repo, embedder) -> None:

@@ -157,7 +157,7 @@ class ProjectMaterial:
             if not set(topics).isdisjoint(part.topics)
         ]
         prompt = render_prompt(
-            "project_questions_v1",
+            "project_questions_v2",
             count=str(count),
             topics=", ".join(topics),
             already_asked="\n".join(avoid) or "(none)",

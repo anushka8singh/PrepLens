@@ -10,6 +10,7 @@ from app.core.database import DbSession
 from app.core.errors import AppError
 from app.ingest.repo_routes import get_own_repo
 from app.ingest.resume_routes import get_own_resume
+from app.interview.grading import score_interview
 from app.interview.schemas import (
     AnswerInput,
     AnswerResponse,
@@ -21,6 +22,9 @@ from app.interview.schemas import (
     SessionStarted,
 )
 from app.interview.tasks import (
+    PRACTICE_QUESTIONS,
+    PRACTICE_TOPICS,
+    SOURCE_DELETED,
     fail_stuck_interviews,
     run_grading,
     run_question_making,
@@ -46,30 +50,27 @@ MAX_LISTED = 100
 def create_session(
     data: SessionCreate, user: CurrentUser, db: DbSession, tasks: BackgroundTasks
 ) -> InterviewSession:
-    if data.type == SessionType.PROJECT:
-        source = {"repo_id": data.source_id}
-        repo = get_own_repo(db, user, data.source_id)
-        if repo.status != RepoStatus.READY or repo.summary is None:
-            raise AppError(409, "REPO_NOT_READY", "This repo is not ready yet.")
-    else:
-        source = {"resume_id": data.source_id}
-        resume = get_own_resume(db, user, data.source_id)
-        if resume.status != ResumeStatus.READY:
-            raise AppError(409, "RESUME_NOT_READY", "This resume is not ready yet.")
-    _check_daily_limit(db, user)
+    return _start(db, user, tasks, data.type, data.source_id, data.question_count)
 
-    interview = InterviewSession(
-        user_id=user.id,
-        type=data.type,
-        **source,
-        question_count=data.question_count,
-        status=SessionStatus.GENERATING,
-        processing_started_at=datetime.now(UTC),
-    )
-    db.add(interview)
-    db.commit()
-    tasks.add_task(run_question_making, interview.id, interview.processing_started_at)
-    return interview
+
+@router.post("/{session_id}/practice", status_code=202, response_model=SessionStarted)
+def practise_weak_topics(
+    session_id: UUID, user: CurrentUser, db: DbSession, tasks: BackgroundTasks
+) -> InterviewSession:
+    """Start a short interview on the weakest topics of a finished one."""
+    old = get_own_interview(db, user, session_id)
+    if old.status != SessionStatus.COMPLETED:
+        raise AppError(409, "NOT_FINISHED", "Finish this interview first.")
+    result = score_interview([(q.topic, q.answer.score) for q in old.questions])
+    if not result.weak_topics:
+        raise AppError(409, "NO_WEAK_TOPICS", "This interview has no weak topics.")
+    source_id = old.repo_id if old.type == SessionType.PROJECT else old.resume_id
+    if source_id is None:
+        raise AppError(409, "SOURCE_DELETED", SOURCE_DELETED)
+
+    weakest = sorted(result.weak_topics, key=lambda t: (result.topic_scores[t], t))
+    topics = weakest[:PRACTICE_TOPICS]
+    return _start(db, user, tasks, old.type, source_id, PRACTICE_QUESTIONS, topics)
 
 
 @router.get("", response_model=list[SessionResponse])
@@ -214,6 +215,42 @@ def retry_session(
     return interview
 
 
+def _start(
+    db: DbSession,
+    user: User,
+    tasks: BackgroundTasks,
+    session_type: str,
+    source_id: UUID,
+    question_count: int,
+    topics: list[str] | None = None,
+) -> InterviewSession:
+    if session_type == SessionType.PROJECT:
+        source = {"repo_id": source_id}
+        repo = get_own_repo(db, user, source_id)
+        if repo.status != RepoStatus.READY or repo.summary is None:
+            raise AppError(409, "REPO_NOT_READY", "This repo is not ready yet.")
+    else:
+        source = {"resume_id": source_id}
+        resume = get_own_resume(db, user, source_id)
+        if resume.status != ResumeStatus.READY:
+            raise AppError(409, "RESUME_NOT_READY", "This resume is not ready yet.")
+    _check_daily_limit(db, user)
+
+    interview = InterviewSession(
+        user_id=user.id,
+        type=session_type,
+        **source,
+        question_count=question_count,
+        topics=topics,
+        status=SessionStatus.GENERATING,
+        processing_started_at=datetime.now(UTC),
+    )
+    db.add(interview)
+    db.commit()
+    tasks.add_task(run_question_making, interview.id, interview.processing_started_at)
+    return interview
+
+
 def get_own_interview(
     db: DbSession, user: User, session_id: UUID, *, lock: bool = False
 ) -> InterviewSession:
@@ -276,6 +313,7 @@ def _session_response(interview: InterviewSession, answered: int) -> SessionResp
         id=interview.id,
         status=interview.status,
         type=interview.type,
+        practice=interview.topics is not None,
         question_count=interview.question_count,
         answered=answered,
         score=interview.score,

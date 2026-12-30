@@ -122,7 +122,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function SessionRow({ session }: { session: Session }) {
-  const name = session.type === 'resume' ? 'Resume interview' : 'Project interview'
+  const interview = session.type === 'resume' ? 'Resume interview' : 'Project interview'
+  const name = session.practice ? `Practice from your ${session.type}` : interview
 
   return (
     <li>
@@ -171,9 +172,14 @@ function WeakTopics({ topics }: { topics: TopicStats[] }) {
   return (
     <Card className="py-1! sm:py-2!">
       <ul className="divide-y divide-line">
-        {weak.map(({ topic, score }) => (
+        {weak.map(({ topic, score, question_count }) => (
           <li key={topic} className="flex min-h-14 items-center justify-between gap-4 py-2">
-            <span>{topicName(topic)}</span>
+            <span>
+              <span className="block">{topicName(topic)}</span>
+              <span className="text-muted">
+                from {question_count} {question_count === 1 ? 'question' : 'questions'}
+              </span>
+            </span>
             <span className="font-semibold">{Math.round(score)}%</span>
           </li>
         ))}

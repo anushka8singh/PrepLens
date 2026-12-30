@@ -207,6 +207,49 @@ def test_repeats_fill_only_the_gap() -> None:
     assert max(per_topic.values()) == 2
 
 
+# --- Practice: a few topics, more questions on each ---
+
+
+def practise(topics: list[str], *replies: ResumeQuestionDrafts, earlier=()):
+    llm = FakeLLMClient(*replies)
+    material = ResumeMaterial(RESUME, FACTS)
+    questions = make_questions(
+        material, 4, llm, earlier, only_topics=topics, max_per_topic=4
+    )
+    return questions, llm
+
+
+def test_one_topic_gets_all_questions() -> None:
+    on_topic = [draft("skills", name) for name in ("a", "b", "c", "d")]
+    questions, llm = practise(["skills"], reply(*full_set()[:4], *on_topic))
+
+    assert [q.text for q in questions] == [d.question for d in on_topic]
+    prompt = llm.calls[0].prompt
+    assert "Use only these topics: skills\n" in prompt
+    assert "2 or 3 per topic" not in prompt
+
+
+def test_the_weakest_topic_gets_the_extra_question() -> None:
+    many = [draft(topic, name) for topic in TOPICS for name in ("a", "b", "c")]
+    questions, _ = practise(["skills", "projects", "behavioral"], reply(*many))
+    assert Counter(q.topic for q in questions) == {"skills": 2, "projects": 1, "behavioral": 1}
+
+
+def test_practice_repeats_only_when_needed() -> None:
+    old = [draft("skills", name) for name in ("a", "b", "c")]
+    new = [draft("skills", name) for name in ("d", "e")]
+    questions, _ = practise(
+        ["skills"], reply(*old, *new), reply(), earlier=[d.question for d in old]
+    )
+    texts = {q.text for q in questions}
+    assert len(texts) == 4 and {d.question for d in new} <= texts
+
+
+def test_an_unknown_topic_cannot_be_practised() -> None:
+    with pytest.raises(NotEnoughQuestionsError):
+        practise(["database"])
+
+
 def test_gives_up_when_repeats_are_not_enough_either() -> None:
     again = draft("skills", "a")
     with pytest.raises(NotEnoughQuestionsError, match="1 of 6"):

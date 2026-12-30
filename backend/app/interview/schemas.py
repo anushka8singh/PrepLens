@@ -28,6 +28,8 @@ class SessionStarted(BaseModel):
 
 class SessionResponse(SessionStarted):
     type: SessionType
+    # A short interview on the weak topics of an earlier one.
+    practice: bool
     question_count: int
     answered: int
     score: float | None
