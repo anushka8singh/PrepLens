@@ -1,11 +1,12 @@
 import { useMutation } from '@tanstack/react-query'
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 
 import { ApiError } from '../api/client'
 import { uploadResume } from '../api/resumes'
 import { Button } from '../components/Button'
 import { Card } from '../components/Card'
+import { Consent } from '../components/Consent'
 import { Input } from '../components/Input'
 import { StatusMessage } from '../components/StatusMessage'
 import { useFocusInvalid } from '../hooks/useFocusInvalid'
@@ -33,7 +34,6 @@ const isAboutFile = (error: Error) =>
 export function UploadPage() {
   const navigate = useNavigate()
   const form = useRef<HTMLFormElement>(null)
-  const consentId = useId()
   const [file, setFile] = useState<File>()
   const [consent, setConsent] = useState(false)
   const [errors, setErrors] = useState<Errors>({})
@@ -87,47 +87,29 @@ export function UploadPage() {
           onChange={(event) => choose(event.target.files?.[0])}
         />
 
-        <section aria-labelledby={`${consentId}-title`}>
-          <h2 id={`${consentId}-title`} className="font-semibold">
-            What happens to your resume
-          </h2>
-          <ul className="mt-2 list-disc space-y-1.5 pl-5 text-muted">
-            <li>We keep the text of your resume, never the PDF file.</li>
-            <li>
-              Before that, we remove the phone numbers, email addresses, postal
-              addresses and links we find. Your name and the names of colleges
-              and companies can stay in the text.
-            </li>
-            <li>
-              The text and your answers go to Google Gemini, which writes the
-              questions and checks the answers. Google may use this data to
-              improve its products.
-            </li>
-          </ul>
-        </section>
-
-        <div>
-          <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2">
-            <input
-              type="checkbox"
-              checked={consent}
-              disabled={upload.isPending}
-              aria-invalid={errors.consent ? true : undefined}
-              aria-describedby={errors.consent ? `${consentId}-note` : undefined}
-              onChange={(event) => {
-                setConsent(event.target.checked)
-                setErrors(({ file }) => ({ file }))
-              }}
-              className="mt-0.5 size-5 shrink-0 accent-accent"
-            />
-            <span>I agree that my resume and answers are used in this way.</span>
-          </label>
-          {errors.consent && (
-            <p id={`${consentId}-note`} className="text-danger">
-              {errors.consent}
-            </p>
-          )}
-        </div>
+        <Consent
+          title="What happens to your resume"
+          label="I agree that my resume and answers are used in this way."
+          error={errors.consent}
+          checked={consent}
+          disabled={upload.isPending}
+          onChange={(checked) => {
+            setConsent(checked)
+            setErrors(({ file }) => ({ file }))
+          }}
+        >
+          <li>We keep the text of your resume, never the PDF file.</li>
+          <li>
+            Before that, we remove the phone numbers, email addresses, postal
+            addresses and links we find. Your name and the names of colleges
+            and companies can stay in the text.
+          </li>
+          <li>
+            The text and your answers go to Google Gemini, which writes the
+            questions and checks the answers. Google may use this data to
+            improve its products.
+          </li>
+        </Consent>
 
         {upload.error && !isAboutFile(upload.error) && (
           <StatusMessage tone="error">{upload.error.message}</StatusMessage>

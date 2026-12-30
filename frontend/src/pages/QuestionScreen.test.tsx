@@ -63,6 +63,24 @@ const state = (text: string) =>
 
 beforeEach(() => sessionStorage.clear())
 
+test('shows the code of a project question as text, with its file and lines', async () => {
+  const { answers, start } = backend()
+  const next = answers['GET /sessions/s1/next']
+  const code = 'def page():\n\n    return "<img src=x onerror=alert(1)>"'
+  answers['GET /sessions/s1/next'] = async () => {
+    const body = await (await next()).json()
+    const place = { code, file: 'app/page.py', start_line: 12, end_line: 14 }
+    return Response.json({ ...body, question: { ...body.question, ...place } })
+  }
+  start()
+  const block = await screen.findByRole('region', { name: 'Code from app/page.py' })
+  expect(block.textContent).toBe(`${code}\n`)
+  expect(document.querySelector('img')).toBeNull()
+  expect(screen.getByRole('figure').textContent).toContain('app/page.py, lines 12 to 14')
+  const numbers = [...block.querySelectorAll('[data-line]')].map((line) => line.getAttribute('data-line'))
+  expect(numbers).toEqual(['12', '13', '14'])
+})
+
 test('Next saves the answer and opens the next question', async () => {
   const { answers, saved, start } = backend()
   const key = 'PUT /sessions/s1/answers/q1'
@@ -75,6 +93,7 @@ test('Next saves the answer and opens the next question', async () => {
   expect(screen.getByText('Question 1 / 3')).toBeTruthy()
   expect(screen.getByText('Topic: CS fundamentals')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Previous' })).toBeNull()
+  expect(screen.queryByRole('figure')).toBeNull() // no code in a resume interview
 
   type('First')
   await state('Not saved yet')

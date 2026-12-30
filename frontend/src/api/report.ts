@@ -15,7 +15,8 @@ export type QuestionReport = {
   topic: string
   difficulty: 'easy' | 'medium' | 'hard'
   text: string
-  source: { line?: string }
+  /** `line` is from a resume. The rest is from a repo. */
+  source: { line?: string; file?: string; start_line?: number; code?: string }
   answer_id: string
   answer: string
   score: number

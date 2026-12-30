@@ -68,7 +68,7 @@ The user logs in, lands on the dashboard, picks a mode, takes the interview and 
 | Signup / Login | `/signup`, `/login` | Enters username, email, password (login: username and password) | Account is valid |
 | Dashboard | `/dashboard` | Picks the Resume or Project card, sees past interviews | Clicks a card |
 | Resume input | `/new/resume` | Uploads a PDF | The PDF has been read |
-| Project input | `/new/project` | Enters a public repo link, watches progress | Indexing is `ready` |
+| Project input | `/new/project` | Enters a public repo link, agrees to the privacy notice, watches progress | Indexing is `ready` |
 | Confirm | `/new/:type/:id/confirm` | Corrects the detected skills or tech stack, picks 6, 7 or 8 questions | Clicks Start |
 | Interview | `/interview/:sessionId` | Reads or listens to questions, answers them | Submits |
 | Report | `/interview/:sessionId/report` | Sees score, feedback and weak topics | Practises again or returns to the dashboard |
@@ -481,10 +481,15 @@ All endpoints start with `/api`. Everything needs a login except signup, login, 
     "id": "c310...",
     "topic": "projects",
     "text": "What problem did you use Redis to solve?",
-    "code": null
+    "code": null,
+    "file": null,
+    "start_line": null,
+    "end_line": null
   }
 }
 ```
+
+The last four are only filled in a project interview. The browser shows the code as text, never as HTML.
 
 `expected_points` and `sample_answer` must never appear in this response, or the user could read them in browser tools.
 

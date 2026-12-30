@@ -9,6 +9,7 @@ const asUser = {
   'GET /auth/me': loggedIn,
   'GET /sessions': json([]),
   'GET /resumes/7': apiError(500, 'SERVER_ERROR'),
+  'GET /repos/7': apiError(500, 'SERVER_ERROR'),
   'GET /sessions/7': apiError(500, 'SERVER_ERROR'),
 }
 const asGuest = { 'GET /auth/me': notLoggedIn }
@@ -16,9 +17,9 @@ const asGuest = { 'GET /auth/me': notLoggedIn }
 const PRIVATE = [
   ['/dashboard', 'Start an interview'],
   ['/new/resume', 'Upload your resume'],
-  ['/new/project', 'Project interview'],
+  ['/new/project', 'Add your project'],
   ['/new/resume/7/confirm', 'Check your details'],
-  ['/new/project/7/confirm', 'Confirm details'],
+  ['/new/project/7/confirm', 'Check your project'],
   ['/interview/7', 'Interview'],
   ['/interview/7/report', 'Your report'],
   ['/settings', 'Settings'],

@@ -124,7 +124,10 @@ def test_full_interview_never_shows_the_expected_answers(asha, llm, db: Session)
     for position in range(1, 7):
         shown = call("GET", f"{url}/next")
         assert (shown["done"], shown["position"], shown["total"]) == (False, position, 6)
-        assert set(shown["question"]) == {"id", "topic", "text", "code"}
+        assert set(shown["question"]) == {
+            "id", "topic", "text", "code", "file", "start_line", "end_line",
+        }  # fmt: skip
+        assert shown["question"]["code"] is shown["question"]["file"] is None
         assert call("GET", url)["status"] == "in_progress"
         path = f"{url}/answers/{shown['question']['id']}"
         saved = call("PUT", path, text="this is my answer", input_mode="voice")

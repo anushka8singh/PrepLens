@@ -39,7 +39,11 @@ class QuestionResponse(BaseModel):
     id: UUID
     topic: str
     text: str
+    # Only for project questions: the code and where it is in the repo.
     code: str | None
+    file: str | None
+    start_line: int | None
+    end_line: int | None
 
 
 class AnswerInput(BaseModel):

@@ -5,6 +5,7 @@ import type { Answer, SeenQuestion } from '../api/questions'
 import { AnswerBox, type AnswerMode, type SaveState } from '../components/AnswerBox'
 import { Button } from '../components/Button'
 import { Card } from '../components/Card'
+import { CodeBlock } from '../components/CodeBlock'
 import { ListenButton } from '../components/ListenButton'
 import { LoadError } from '../components/LoadError'
 import { Progress } from '../components/Progress'
@@ -150,7 +151,7 @@ function QuestionView(props: ViewProps) {
       <Progress label="Question" value={position} max={total} />
 
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_1.2fr]">
-        <Card>
+        <Card className="min-w-0">
           <p className="text-muted">Topic: {topicName(question.topic)}</p>
           <h1
             ref={heading}
@@ -160,8 +161,9 @@ function QuestionView(props: ViewProps) {
             {question.text}
           </h1>
           <ListenButton speech={listen} />
+          <CodeBlock {...question} />
         </Card>
-        <Card>
+        <Card className="min-w-0">
           <AnswerBox
             text={text}
             state={state}

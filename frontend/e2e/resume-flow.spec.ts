@@ -1,18 +1,15 @@
 import { expect, test } from '@playwright/test'
 
+import { signUp } from './sign-up'
+
 // The answers of the fake LLM are in backend/tests/e2e_server.py.
 const ANSWER = 'I used an index, so the search was faster.'
 
 test('a new user gets from signup to the report', async ({ page }) => {
-  await page.goto('/')
-  await page.getByRole('link', { name: 'Create an account' }).click()
-  await page.getByLabel('Username').fill('asha')
-  await page.getByLabel('Email').fill('asha@example.com')
-  await page.getByLabel('Password').fill('a made-up password')
-  await page.getByRole('button', { name: 'Sign up' }).click()
+  await signUp(page, 'asha')
 
   await expect(page.getByText('You have no interviews yet.')).toBeVisible()
-  await page.getByRole('link', { name: 'Start' }).click()
+  await page.getByRole('link', { name: 'Start a resume interview' }).click()
 
   await page.getByLabel('Resume', { exact: true }).setInputFiles('e2e/resume.pdf')
   await page.getByRole('checkbox').check()
@@ -53,7 +50,7 @@ test('a new user gets from signup to the report', async ({ page }) => {
   await expect(first).toContainText('You disagreed with this grading.')
 
   await page.getByRole('link', { name: 'Back to the dashboard' }).click()
-  await expect(page.getByRole('link', { name: 'Resume interview' })).toContainText('42%')
+  await expect(page.getByRole('link', { name: /^Resume interview/ })).toContainText('42%')
 
   await page.getByRole('button', { name: 'Log out' }).click()
   await page.goto('/dashboard')

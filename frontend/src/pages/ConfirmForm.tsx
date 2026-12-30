@@ -6,11 +6,10 @@ import { updateResume, type Project, type Resume } from '../api/resumes'
 import { createSession } from '../api/sessions'
 import { Button } from '../components/Button'
 import { Card } from '../components/Card'
+import { CountPicker, DEFAULT_COUNT } from '../components/CountPicker'
 import { Input, Textarea } from '../components/Input'
 import { StatusMessage } from '../components/StatusMessage'
 import { useFocusInvalid } from '../hooks/useFocusInvalid'
-
-const COUNTS = [6, 7, 8]
 
 /** One project while it is edited. The technologies are one line of text here. */
 type Draft = { key: number; name: string; description: string; tech: string; added?: boolean }
@@ -50,7 +49,7 @@ export function ConfirmForm({ resume }: { resume: Resume }) {
 
   const [skills, setSkills] = useState(parsed.skills.join(', '))
   const [projects, setProjects] = useState(() => parsed.projects.map(toDraft))
-  const [count, setCount] = useState(7)
+  const [count, setCount] = useState(DEFAULT_COUNT)
   // Set by a Start with mistakes in the form. The messages go away as they are fixed.
   const [failure, setFailure] = useState<object>()
   useFocusInvalid(form, failure)
@@ -161,26 +160,7 @@ export function ConfirmForm({ resume }: { resume: Resume }) {
         </Button>
       </section>
 
-      <fieldset>
-        <legend className="mb-3 text-xl font-semibold">How many questions?</legend>
-        <div className="flex gap-3">
-          {COUNTS.map((value) => (
-            <label
-              key={value}
-              className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-control border border-muted bg-surface px-4 font-semibold has-checked:border-accent has-checked:bg-accent-soft"
-            >
-              <input
-                type="radio"
-                name="count"
-                checked={count === value}
-                onChange={() => setCount(value)}
-                className="size-4 accent-accent"
-              />
-              {value}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <CountPicker value={count} onChange={setCount} />
 
       {start.error && <StatusMessage tone="error">{start.error.message}</StatusMessage>}
       <Button type="submit" disabled={start.isPending} className="sm:self-start">

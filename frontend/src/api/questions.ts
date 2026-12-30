@@ -1,6 +1,15 @@
 import { api } from './client'
 
-export type Question = { id: string; topic: string; text: string; code: string | null }
+/** The code and its place are only there in a project interview. */
+export type Question = {
+  id: string
+  topic: string
+  text: string
+  code: string | null
+  file: string | null
+  start_line: number | null
+  end_line: number | null
+}
 
 export type Answer = { text: string; input_mode: 'typed' | 'voice' | 'mixed' }
 

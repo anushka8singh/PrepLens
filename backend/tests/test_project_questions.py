@@ -307,6 +307,8 @@ def test_a_full_project_interview(
         body = asha.get(f"{url}/next")
         question = body.json()["question"]
         assert "PRIVATE-CODE" in question["code"]
+        assert question["file"].startswith("app/")
+        assert question["end_line"] == question["start_line"] + 2
         assert "SECRET-POINT" not in body.text and "SECRET-SAMPLE" not in body.text
         asha.put(f"{url}/answers/{question['id']}", json={"text": "my answer"})
     # The report must not need the repo any more.

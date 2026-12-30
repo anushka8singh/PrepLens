@@ -285,9 +285,13 @@ def _session_response(interview: InterviewSession, answered: int) -> SessionResp
 
 
 def _question_response(question: Question) -> QuestionResponse:
+    source = question.source
     return QuestionResponse(
         id=question.id,
         topic=question.topic,
         text=question.text,
-        code=question.source.get("code"),
+        code=source.get("code"),
+        file=source.get("file"),
+        start_line=source.get("start_line"),
+        end_line=source.get("end_line"),
     )

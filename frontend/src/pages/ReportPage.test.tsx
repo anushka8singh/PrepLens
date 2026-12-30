@@ -156,3 +156,14 @@ test('an unknown interview is not found', async () => {
   openReport({ 'GET /sessions/s1': apiError(404, 'SESSION_NOT_FOUND') })
   await heading('Interview not found')
 })
+
+test('a project report shows the code of each question as text', async () => {
+  const source = { file: 'app/cache.ts', start_line: 7, end_line: 7, code: "el.innerHTML = '<b>hi</b>'" }
+  const questions = [question({ source })]
+  openReport({ 'GET /sessions/s1/report': json({ ...REPORT, type: 'project', questions }) })
+  const card = within(await screen.findByRole('article', { name: 'Why Redis?' }))
+  expect(card.getByRole('region', { name: 'Code from app/cache.ts' }).textContent).toBe(`${source.code}\n`)
+  expect(card.getByRole('figure').textContent).toContain('app/cache.ts, line 7')
+  expect(card.queryByText(/From your resume/)).toBeNull()
+  expect(screen.getByRole('link', { name: 'Practise again' }).getAttribute('href')).toBe('/new/project')
+})

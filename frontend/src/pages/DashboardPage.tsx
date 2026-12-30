@@ -43,10 +43,14 @@ export function DashboardPage() {
         </h1>
         <div className="grid gap-5 sm:grid-cols-2">
           <ModeCard title="Resume Interview" text="Questions from your skills and projects.">
-            <ButtonLink to="/new/resume">Start</ButtonLink>
+            <ButtonLink to="/new/resume" aria-label="Start a resume interview">
+              Start
+            </ButtonLink>
           </ModeCard>
           <ModeCard title="Project Interview" text="Questions from a public GitHub repo.">
-            <p className="flex min-h-11 items-center font-semibold text-muted">Coming soon</p>
+            <ButtonLink to="/new/project" aria-label="Start a project interview">
+              Start
+            </ButtonLink>
           </ModeCard>
         </div>
       </section>

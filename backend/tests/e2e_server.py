@@ -1,21 +1,34 @@
-"""The backend for the Playwright test: a new database and the fake LLM client.
+"""The backend for the Playwright tests: a new database and nothing from outside.
+
+The LLM, the embedding model and GitHub are fakes.
 
 Playwright starts it by itself, see frontend/playwright.config.ts.
 """
 
+import json
 import os
+import time
 
 import uvicorn
+from pydantic import BaseModel
 
 # Also sets a fixed secret and removes the Gemini key.
 from tests.conftest import app, interview_tasks, migrate, resume_tasks, temporary_database
 
 from app.core.config import get_settings
 from app.core.database import get_engine
+from app.ingest import repo_routes, repo_tasks
+from app.ingest.repo_tasks import RepoDescription
 from app.interview.grading import AnswerMarks, GradingReply, PointMark
+from app.interview.project_questions import (
+    CodeSource,
+    ProjectQuestionDraft,
+    ProjectQuestionDrafts,
+)
 from app.interview.questions import ResumeQuestionDraft, ResumeQuestionDrafts
-from app.llm.fake import FakeLLMClient
 from app.llm.schemas import ParsedResume, Project
+from tests.test_repo_api import FakeGitHub
+from tests.test_retrieval import FakeEmbedder
 
 PORT = 8010
 
@@ -32,34 +45,104 @@ QUESTIONS = [
 ]
 
 
-def replies() -> list:
-    """What the LLM says, in the order of the calls."""
-    return [
-        ParsedResume(
-            skills=["Python", "SQL"],
-            projects=[
-                Project(name="Library App", description="Lends books.", tech_stack=["SQL"])
-            ],
-            experience=[],
-            education=[],
-        ),
-        ResumeQuestionDrafts(
-            questions=[
-                ResumeQuestionDraft(
-                    topic=topic,
-                    difficulty="easy",
-                    question=question,
-                    expected_points=["Names the idea", "Gives a reason", "Names a limit"],
-                    sample_answer="A made-up sample answer.",
-                    source=source,
-                )
-                for topic, question, source in QUESTIONS
-            ]
-        ),
-        # The test answers five questions, and one call grades up to four.
-        _marks(4),
-        _marks(1),
-    ]
+# The repo behind tests.test_repo_api.LINK. The frontend test looks for the
+# comment in search.ts: as HTML, it would run and set window.hacked.
+REPO_FILES = {
+    "README.md": "# Library\nIt lends books.",
+    "requirements.txt": "fastapi\nsqlalchemy\n",
+    "app/books.py": """import sqlite3
+
+
+def find_books(db, title):
+    try:
+        return db.execute("SELECT * FROM books WHERE title = ?", (title,)).fetchall()
+    except sqlite3.Error:
+        return []
+""",
+    "app/login.py": """def check_password(user, password):
+    if not user:
+        raise ValueError("Wrong login")
+    return user.password_hash == make_hash(password)
+""",
+    "web/search.ts": """export async function searchBooks(title: string) {
+  // <img src="x" onerror="window.hacked = true">
+  const response = await fetch(`/books?title=${title}`)
+  return response.json()
+}
+""",
+}
+PROJECT_QUESTIONS = [
+    ("web/search.ts", "architecture", "Why is searchBooks() in its own file?"),
+    ("web/search.ts", "api_backend", "What does searchBooks() do if the title has a & in it?"),
+    ("app/login.py", "auth_security", "Why does check_password() compare hashes?"),
+    ("app/login.py", "testing", "Which cases would you test for check_password()?"),
+    ("app/books.py", "database", "How does find_books() stop SQL injection?"),
+    ("app/books.py", "error_handling", "What is lost when find_books() returns an empty list?"),
+]
+
+PARSED = ParsedResume(
+    skills=["Python", "SQL"],
+    projects=[Project(name="Library App", description="Lends books.", tech_stack=["SQL"])],
+    experience=[],
+    education=[],
+)
+ANSWER_KEY = {
+    "difficulty": "easy",
+    "expected_points": ["Names the idea", "Gives a reason", "Names a limit"],
+    "sample_answer": "A made-up sample answer.",
+}
+
+
+class FakeLLM:
+    """Answers by the kind of call, so the tests can run in any order."""
+
+    def generate_json(self, prompt: str, schema: type[BaseModel], purpose: str) -> BaseModel:
+        if schema is ParsedResume:
+            return PARSED
+        if schema is ResumeQuestionDrafts:
+            return ResumeQuestionDrafts(
+                questions=[
+                    ResumeQuestionDraft(
+                        topic=topic, question=question, source=source, **ANSWER_KEY
+                    )
+                    for topic, question, source in QUESTIONS
+                ]
+            )
+        if schema is RepoDescription:
+            return RepoDescription(description="Lends books.")
+        if schema is ProjectQuestionDrafts:
+            return _project_questions(_block(prompt, "code_parts"))
+        assert schema is GradingReply, purpose
+        return _marks(len(_block(prompt, "answers")))
+
+
+def _block(prompt: str, tag: str) -> list[dict]:
+    """The JSON the prompt has between two tags."""
+    return json.loads(prompt.rpartition(f"<{tag}>")[2].partition(f"</{tag}>")[0])
+
+
+def _project_questions(parts: list[dict]) -> ProjectQuestionDrafts:
+    by_file = {
+        part["file"]: CodeSource(**{key: part[key] for key in CodeSource.model_fields})
+        for part in parts
+        if part["name"] != "(code outside functions)"
+    }
+    return ProjectQuestionDrafts(
+        questions=[
+            ProjectQuestionDraft(
+                topic=topic, question=question, source=by_file[file], **ANSWER_KEY
+            )
+            for file, topic, question in PROJECT_QUESTIONS
+        ]
+    )
+
+
+class SlowEmbedder(FakeEmbedder):
+    """Slow enough to see the progress in the browser."""
+
+    def embed_documents(self, texts):
+        time.sleep(1.5)
+        return super().embed_documents(texts)
 
 
 def _marks(count: int) -> GradingReply:
@@ -77,9 +160,14 @@ def _marks(count: int) -> GradingReply:
 
 
 def main() -> None:
-    llm = FakeLLMClient(*replies())
-    for module in (resume_tasks, interview_tasks):
-        module.llm_for_user = lambda *ids: llm
+    github, embedder = FakeGitHub(), SlowEmbedder()
+    github.files = REPO_FILES
+    for module in (resume_tasks, interview_tasks, repo_tasks):
+        module.llm_for_user = lambda *ids, **more: FakeLLM()
+    for module in (interview_tasks, repo_tasks):
+        module.get_embedder = lambda *args, **more: embedder
+    for module in (repo_routes, repo_tasks):
+        module.get_github = lambda: github
 
     with temporary_database("_e2e") as url:
         os.environ["DATABASE_URL"] = url.render_as_string(hide_password=False)

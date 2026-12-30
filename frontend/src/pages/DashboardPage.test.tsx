@@ -27,16 +27,18 @@ const row = () => screen.findByRole('link', { name: /interview.*2026/ })
 test('a new user sees how to begin', async () => {
   const { sent } = dashboard([])
   expect(await screen.findByText(/no interviews yet/)).toBeTruthy()
-  expect(screen.getByText('1. Upload your resume')).toBeTruthy()
+  expect(screen.getByText('1. Add your resume or project')).toBeTruthy()
   expect(screen.queryByText('Weak topics')).toBeNull()
   expect(sent('GET /stats/topics')).toEqual([])
 })
 
-test('only the resume interview can be started', async () => {
+test.each([
+  ['Start a resume interview', '/new/resume'],
+  ['Start a project interview', '/new/project'],
+])('"%s" opens %s', async (name, href) => {
   dashboard([])
-  const start = await screen.findByRole('link', { name: 'Start' })
-  expect(start.getAttribute('href')).toBe('/new/resume')
-  expect(screen.getByText('Coming soon')).toBeTruthy()
+  const start = await screen.findByRole('link', { name })
+  expect(start.getAttribute('href')).toBe(href)
 })
 
 test('a finished interview shows its date and score, and opens the report', async () => {
@@ -101,7 +103,7 @@ test('a loading problem can be tried again', async () => {
   }
   open('/dashboard', answers)
   const retry = await screen.findByRole('button', { name: 'Try again' })
-  expect(screen.getByRole('link', { name: 'Start' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Start a resume interview' })).toBeTruthy()
 
   answers['GET /sessions'] = json([])
   fireEvent.click(retry)

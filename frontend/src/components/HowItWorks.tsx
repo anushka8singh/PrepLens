@@ -1,5 +1,5 @@
 const steps = [
-  ['Upload your resume', 'A text-based PDF of up to 5 pages.'],
+  ['Add your resume or project', 'A text-based PDF, or the link of a public GitHub repo.'],
   ['Answer 6 to 8 questions', 'They come from your own skills and projects.'],
   ['Read your report', 'See what you covered, what you missed and a sample answer.'],
 ]

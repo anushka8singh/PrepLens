@@ -10,6 +10,8 @@ import { InterviewPage } from './pages/InterviewPage'
 import { LandingPage } from './pages/LandingPage'
 import { LoginPage } from './pages/LoginPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
+import { ProjectConfirmPage } from './pages/ProjectConfirmPage'
+import { ProjectPage } from './pages/ProjectPage'
 import { ReportPage } from './pages/ReportPage'
 import { SignupPage } from './pages/SignupPage'
 import { UploadPage } from './pages/UploadPage'
@@ -65,15 +67,9 @@ export const routes: RouteObject[] = [
             children: [
               { path: '/dashboard', element: <DashboardPage /> },
               { path: '/new/resume', element: <UploadPage /> },
-              {
-                path: '/new/project',
-                element: <PlaceholderPage title="Project interview" />,
-              },
+              { path: '/new/project', element: <ProjectPage /> },
               { path: '/new/resume/:id/confirm', element: <ConfirmPage /> },
-              {
-                path: '/new/project/:id/confirm',
-                element: <PlaceholderPage title="Confirm details" />,
-              },
+              { path: '/new/project/:id/confirm', element: <ProjectConfirmPage /> },
               { path: '/interview/:sessionId', element: <InterviewPage /> },
               { path: '/interview/:sessionId/report', element: <ReportPage /> },
               {

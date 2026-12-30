@@ -10,6 +10,7 @@ import {
 } from '../api/report'
 import { Button, ButtonLink } from '../components/Button'
 import { Card } from '../components/Card'
+import { CodeBlock } from '../components/CodeBlock'
 import { StatusMessage } from '../components/StatusMessage'
 import { formatDate, formatScore } from '../format'
 import { topicName } from '../topics'
@@ -98,6 +99,7 @@ function QuestionCard({ item, sessionId }: { item: QuestionReport; sessionId: st
           {item.source.line && (
             <p className="mt-2 break-words text-muted">From your resume: {item.source.line}</p>
           )}
+          <CodeBlock {...item.source} />
         </div>
 
         <Part title="Your answer">
