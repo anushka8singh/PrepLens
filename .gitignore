@@ -28,6 +28,7 @@ Thumbs.db
 .vscode/
 .idea/
 
-doc/
+# Private notes
+docs/
 # Local instructions for Claude Code
 CLAUDE.md

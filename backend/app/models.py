@@ -1,4 +1,4 @@
-"""Database tables, as listed in "Database design" in docs/design.md.
+"""Database tables.
 
 Deletes are done by Postgres (ON DELETE), so they also hold for plain SQL:
 - deleting a user deletes everything they own
@@ -189,7 +189,7 @@ class Question(Base):
     sample_answer: Mapped[str]
     source: Mapped[dict[str, Any]] = mapped_column(JSONB)
     asked_at: Mapped[datetime | None]
-    # Empty for now. Follow-up questions use it in Phase 7.
+    # Empty for now. It is for follow-up questions.
     parent_question_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("questions.id", ondelete="CASCADE"), index=True
     )

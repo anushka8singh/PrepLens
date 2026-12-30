@@ -75,7 +75,7 @@ def test_code_of_a_project_question_is_sent_but_is_no_proof() -> None:
 @pytest.mark.parametrize(
     ("statuses", "expected"),
     [
-        (["covered", "partial", "missing"], 50),  # the example in docs/design.md
+        (["covered", "partial", "missing"], 50),
         (["covered"] * 4, 100),
         (["missing"] * 3, 0),
         (["partial"] * 5, 50),

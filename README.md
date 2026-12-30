@@ -1,7 +1,6 @@
 # PrepLens
 
 AI mock interviews based on your resume or public GitHub repo.
-See [docs/design.md](docs/design.md) for the design and [docs/plan.md](docs/plan.md) for the build order.
 
 ## Run locally on Windows
 

@@ -1,4 +1,4 @@
-/** Names for the topics listed under "Topics" in docs/design.md. */
+/** Readable names for the topics of both interview types. */
 const names: Record<string, string> = {
   skills: 'Skills',
   projects: 'Projects',

@@ -16,7 +16,7 @@ import { ReportPage } from './pages/ReportPage'
 import { SignupPage } from './pages/SignupPage'
 import { UploadPage } from './pages/UploadPage'
 
-/** Every screen from "User flow and screens" in docs/design.md. */
+/** Every screen of the app. */
 export const routes: RouteObject[] = [
   {
     errorElement: (
