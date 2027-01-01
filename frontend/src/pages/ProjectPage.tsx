@@ -1,15 +1,19 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 
 import { ApiError } from '../api/client'
-import { addRepo } from '../api/repos'
+import { POLL_MS } from '../api/queryClient'
+import { addRepo, deleteRepo, listRepos, type SavedRepo } from '../api/repos'
 import { Button } from '../components/Button'
 import { Card } from '../components/Card'
 import { Consent } from '../components/Consent'
 import { Input } from '../components/Input'
+import type { SavedItem } from '../components/SavedList'
+import { SavedPage } from '../components/SavedPage'
 import { StatusMessage } from '../components/StatusMessage'
 import { useFocusInvalid } from '../hooks/useFocusInvalid'
+import { isWorking } from '../hooks/useRepo'
 import { RepoProgress } from './RepoProgress'
 
 type Errors = { link?: string; consent?: string }
@@ -18,13 +22,50 @@ type Errors = { link?: string; consent?: string }
 const isAboutLink = (error: Error) =>
   error instanceof ApiError && (error.code.startsWith('REPO_') || error.field === 'url')
 
-/** First the link, then the progress. The id is in the address, so a refresh keeps it. */
-export function ProjectPage() {
-  const id = useSearchParams()[0].get('repo')
-  return id ? <RepoProgress key={id} id={id} /> : <LinkForm />
+export const kind = {
+  listKey: 'repos',
+  itemKey: 'repo',
+  question: 'Delete this project? Your past interviews and reports stay.',
+  remove: deleteRepo,
 }
 
-function LinkForm() {
+export function toItem(repo: SavedRepo): SavedItem {
+  const { id, status, owner, name, created_at } = repo
+  const progress = `/new/project?repo=${id}`
+  const saved = { id, name: `${owner}/${name}`, created_at }
+  if (status === 'ready') {
+    return { ...saved, open: { to: `/new/project/${id}/confirm`, label: 'Interview me again' } }
+  }
+  return status === 'failed'
+    ? { ...saved, note: 'Did not finish.', open: { to: progress, label: 'Try again' } }
+    : { ...saved, note: 'Getting ready...', open: { to: progress, label: 'See progress' } }
+}
+
+/** First a saved project or a link, then the progress. The id is in the address, so a refresh keeps it. */
+export function ProjectPage() {
+  const id = useSearchParams()[0].get('repo')
+  return id ? <RepoProgress key={id} id={id} /> : <ChooseProject />
+}
+
+function ChooseProject() {
+  const repos = useQuery({
+    queryKey: ['repos'],
+    queryFn: ({ signal }) => listRepos(signal),
+    refetchInterval: ({ state }) => (state.data?.some(isWorking) ? POLL_MS : false),
+  })
+  return (
+    <SavedPage
+      query={repos}
+      toItem={toItem}
+      kind={kind}
+      titles={{ choose: 'Choose your project', add: 'Add your project' }}
+      listTitle="Your saved projects"
+      form={(Heading) => <LinkForm Heading={Heading} />}
+    />
+  )
+}
+
+function LinkForm({ Heading }: { Heading: 'h1' | 'h2' }) {
   const navigate = useNavigate()
   const client = useQueryClient()
   const form = useRef<HTMLFormElement>(null)
@@ -32,7 +73,10 @@ function LinkForm() {
   const [consent, setConsent] = useState(false)
   const [errors, setErrors] = useState<Errors>({})
   const [failure, setFailure] = useState<object>()
-  const add = useMutation({ mutationFn: addRepo })
+  const add = useMutation({
+    mutationFn: addRepo,
+    onSuccess: () => client.invalidateQueries({ queryKey: ['repos'] }),
+  })
   useFocusInvalid(form, failure)
 
   function fail(found: Errors) {
@@ -64,9 +108,15 @@ function LinkForm() {
   }
 
   return (
-    <Card className="max-w-2xl">
-      <title>Add your project | PrepLens</title>
-      <h1 className="text-2xl font-semibold">Add your project</h1>
+    <Card>
+      <Heading className={`font-bold ${Heading === 'h1' ? 'text-3xl' : 'text-xl'}`}>
+        {Heading === 'h1' ? 'Add your project' : 'Add another project'}
+      </Heading>
+      {Heading === 'h2' && (
+        <p className="mt-2 text-muted">
+          Changed your code since last time? Add the link again to use the newest version.
+        </p>
+      )}
       <form ref={form} noValidate onSubmit={submit} className="mt-6 flex flex-col gap-6">
         <Input
           label="GitHub link"
@@ -100,9 +150,8 @@ function LinkForm() {
             some, so do not add a repo that has real ones in it.
           </li>
           <li>
-            The code, the README and your answers go to Google Gemini, which
-            writes the questions and checks the answers. Google may use this
-            data to improve its products.
+            The code, the README and your answers are shared with Google, which
+            may use them to improve its products.
           </li>
           <li>If other people wrote parts of the code, ask them first.</li>
         </Consent>
@@ -111,7 +160,7 @@ function LinkForm() {
           <StatusMessage tone="error">{add.error.message}</StatusMessage>
         )}
         <Button type="submit" disabled={add.isPending} className="sm:self-start">
-          {add.isPending ? 'Checking the link...' : 'Read my code'}
+          {add.isPending ? 'One moment...' : 'Continue'}
         </Button>
       </form>
     </Card>

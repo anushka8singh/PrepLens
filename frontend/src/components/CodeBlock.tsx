@@ -17,8 +17,8 @@ export function CodeBlock({ code, file, start_line }: Props) {
 
   return (
     <figure className="mt-5">
-      <figcaption className="mb-2 break-words text-muted">
-        <span className="font-semibold text-ink">{file}</span>
+      <figcaption className="mb-2 break-words">
+        <span className="font-semibold">{file}</span>
         {last > first ? `, lines ${first} to ${last}` : `, line ${first}`}
       </figcaption>
       {/* It can be scrolled, so the keyboard must be able to reach it. */}
@@ -26,7 +26,7 @@ export function CodeBlock({ code, file, start_line }: Props) {
         role="region"
         aria-label={`Code from ${file}`}
         tabIndex={0}
-        className="max-h-96 overflow-auto rounded-control border border-line bg-page py-3 font-mono text-sm leading-6"
+        className="max-h-96 overflow-auto on-dark rounded-control bg-ink py-4 text-[#e6e8ff] font-mono text-sm leading-6"
       >
         <code className="block w-max min-w-full pr-4">
           {lines.map((line, index) => (
@@ -34,7 +34,7 @@ export function CodeBlock({ code, file, start_line }: Props) {
             <span
               key={index}
               data-line={first + index}
-              className="block before:mr-4 before:inline-block before:w-9 before:text-right before:text-muted before:content-[attr(data-line)]"
+              className="block before:mr-4 before:inline-block before:w-9 before:text-right before:text-[#9095c4] before:content-[attr(data-line)]"
             >
               {line.replace(/\r$/, '')}
               {'\n'}

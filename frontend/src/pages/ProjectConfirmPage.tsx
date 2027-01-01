@@ -28,7 +28,7 @@ export function ProjectConfirmPage() {
   return (
     <div className="flex flex-col gap-6">
       <title>Check your project | PrepLens</title>
-      <h1 className="text-2xl font-semibold">Check your project</h1>
+      <h1 className="text-3xl font-bold">Check your project</h1>
       {repo ? (
         <ProjectForm key={id} repo={repo} />
       ) : error ? (
@@ -68,38 +68,41 @@ function ProjectForm({ repo }: { repo: Repo }) {
   }
 
   return (
-    <form noValidate onSubmit={submit} className="flex max-w-3xl flex-col gap-6">
-      <p className="text-muted">
-        We found this in{' '}
-        <span className="break-words">
-          {repo.owner}/{repo.name}
-        </span>
-        . Correct what is wrong, because it helps us write better questions.
-      </p>
-      <Card className="flex flex-col gap-5">
-        <Input
-          label="Technologies"
-          hint="Separate them with commas."
-          value={tech}
-          onChange={(event) => setTech(event.target.value)}
-        />
-        <Textarea
-          label="What the project does"
-          hint={
-            found.description
-              ? undefined
-              : 'We could not write this for you. One or two sentences are enough.'
-          }
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-        />
+    <form noValidate onSubmit={submit} className="grid items-start gap-6 lg:grid-cols-[1fr_24rem] lg:gap-8">
+      <div className="flex min-w-0 flex-col gap-6">
+        <p className="text-muted">
+          We found this in{' '}
+          <span className="break-words">
+            {repo.owner}/{repo.name}
+          </span>
+          . Correct what is wrong, because it helps us write better questions.
+        </p>
+        <Card className="flex flex-col gap-5">
+          <Input
+            label="Technologies"
+            hint="Separate them with commas."
+            value={tech}
+            onChange={(event) => setTech(event.target.value)}
+          />
+          <Textarea
+            label="What the project does"
+            hint={
+              found.description
+                ? undefined
+                : 'We could not write this for you. One or two sentences are enough.'
+            }
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+          />
+        </Card>
+      </div>
+      <Card className="flex flex-col gap-6 lg:sticky lg:top-6">
+        <CountPicker value={count} onChange={setCount} />
+        {start.error && <StatusMessage tone="error">{start.error.message}</StatusMessage>}
+        <Button type="submit" disabled={start.isPending}>
+          {start.isPending ? 'Starting...' : 'Start interview'}
+        </Button>
       </Card>
-      <CountPicker value={count} onChange={setCount} />
-
-      {start.error && <StatusMessage tone="error">{start.error.message}</StatusMessage>}
-      <Button type="submit" disabled={start.isPending} className="sm:self-start">
-        {start.isPending ? 'Starting...' : 'Start interview'}
-      </Button>
     </form>
   )
 }

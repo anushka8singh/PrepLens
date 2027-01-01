@@ -11,7 +11,7 @@ export function Progress({ label, value, max }: Props) {
 
   return (
     <div className="flex flex-col gap-2.5">
-      <p className="font-semibold">{text}</p>
+      <p className="text-lg font-bold tabular-nums">{text}</p>
       <div
         role="progressbar"
         aria-label={label}
@@ -19,9 +19,12 @@ export function Progress({ label, value, max }: Props) {
         aria-valuemax={max}
         aria-valuenow={value}
         aria-valuetext={text}
-        className="h-1.5 overflow-hidden rounded-full bg-line"
+        className="h-2.5 overflow-hidden rounded-full bg-line"
       >
-        <div className="h-full bg-accent" style={{ width: `${percent}%` }} />
+        <div
+          className="h-full rounded-full bg-accent motion-safe:transition-[width] motion-safe:duration-500"
+          style={{ width: `${percent}%` }}
+        />
       </div>
     </div>
   )

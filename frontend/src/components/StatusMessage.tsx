@@ -30,7 +30,7 @@ export function StatusMessage({ tone = 'info', children }: Props) {
   return (
     <div
       role={tone === 'error' ? 'alert' : 'status'}
-      className={`flex items-start gap-2.5 rounded-control px-3.5 py-3 ${look}`}
+      className={`flex items-start gap-2.5 rounded-control px-4 py-3.5 ${look}`}
     >
       <svg
         aria-hidden="true"

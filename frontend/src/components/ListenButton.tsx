@@ -7,7 +7,7 @@ export function ListenButton({ speech }: { speech: ReturnType<typeof useSpeakQue
   if (!supported) return null
 
   return (
-    <div className="mt-5">
+    <div className="mt-6">
       <Button variant="secondary" onClick={speaking ? stop : play}>
         <svg
           aria-hidden="true"
@@ -28,7 +28,7 @@ export function ListenButton({ speech }: { speech: ReturnType<typeof useSpeakQue
         {speaking ? 'Stop' : 'Listen'}
       </Button>
       {failed && (
-        <p role="alert" className="mt-2 text-danger">
+        <p role="alert" className="mt-2 font-semibold">
           Your browser could not read this aloud.
         </p>
       )}

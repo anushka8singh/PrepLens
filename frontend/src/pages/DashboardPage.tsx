@@ -8,6 +8,7 @@ import {
   isSubmitted,
   isWorking,
   listSessions,
+  sourceName,
   type Session,
   type TopicStats,
 } from '../api/sessions'
@@ -15,6 +16,8 @@ import { ButtonLink } from '../components/Button'
 import { Card } from '../components/Card'
 import { HowItWorks } from '../components/HowItWorks'
 import { LoadError } from '../components/LoadError'
+import { ScoreBar } from '../components/ScoreBar'
+import { ScoreLens } from '../components/ScoreLens'
 import { formatDate } from '../format'
 import { topicName } from '../topics'
 
@@ -38,17 +41,27 @@ export function DashboardPage() {
       <title>Dashboard | PrepLens</title>
 
       <section aria-labelledby="start">
-        <h1 id="start" className="mb-5 text-2xl font-semibold">
+        <h1 id="start" className="mb-6 text-4xl font-bold">
           Start an interview
         </h1>
-        <div className="grid gap-5 sm:grid-cols-2">
-          <ModeCard title="Resume Interview" text="Questions from your skills and projects.">
-            <ButtonLink to="/new/resume" aria-label="Start a resume interview">
+        <div className="grid gap-5 md:grid-cols-2">
+          <ModeCard
+            title="Resume Interview"
+            text="Questions from your skills and projects."
+            look="bg-accent"
+            picture={<ResumePicture />}
+          >
+            <ButtonLink to="/new/resume" variant="marker" aria-label="Start a resume interview">
               Start
             </ButtonLink>
           </ModeCard>
-          <ModeCard title="Project Interview" text="Questions from a public GitHub repo.">
-            <ButtonLink to="/new/project" aria-label="Start a project interview">
+          <ModeCard
+            title="Project Interview"
+            text="Questions from a public GitHub repo."
+            look="bg-ink"
+            picture={<CodePicture />}
+          >
+            <ButtonLink to="/new/project" variant="marker" aria-label="Start a project interview">
               Start
             </ButtonLink>
           </ModeCard>
@@ -71,7 +84,7 @@ export function DashboardPage() {
           </Card>
         </Section>
       ) : (
-        <div className="grid items-start gap-10 lg:grid-cols-[1.6fr_1fr]">
+        <div className="grid items-start gap-10 lg:grid-cols-[1.8fr_1fr]">
           <Section title="Past interviews">
             <Card className="py-1! sm:py-2!">
               <ul className="divide-y divide-line">
@@ -100,22 +113,70 @@ export function DashboardPage() {
   )
 }
 
-function ModeCard({ title, text, children }: { title: string; text: string; children: ReactNode }) {
+type ModeCardProps = {
+  title: string
+  text: string
+  look: string
+  picture: ReactNode
+  children: ReactNode
+}
+
+function ModeCard({ title, text, look, picture, children }: ModeCardProps) {
   return (
-    <Card className="flex flex-col items-start gap-5">
-      <div>
-        <h2 className="text-xl font-semibold">{title}</h2>
-        <p className="mt-1 text-muted">{text}</p>
+    <div
+      className={`on-dark relative flex min-h-60 overflow-hidden rounded-card p-6 text-white sm:p-8 ${look}`}
+    >
+      <div className="relative z-1 flex max-w-[58%] flex-col items-start justify-between gap-6">
+        <div>
+          <h2 className="text-2xl font-bold sm:text-3xl">{title}</h2>
+          <p className="mt-2 text-white/85">{text}</p>
+        </div>
+        {children}
       </div>
-      {children}
-    </Card>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 200 200"
+        className="absolute -right-16 -bottom-7 h-[92%] sm:-right-5"
+        fill="none"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {picture}
+      </svg>
+    </div>
+  )
+}
+
+function ResumePicture() {
+  return (
+    <g transform="rotate(7 110 110)">
+      <rect x="40" y="14" width="140" height="196" rx="12" fill="#fff" />
+      <circle cx="68" cy="44" r="13" fill="var(--color-accent)" />
+      <path d="M94 38h56M94 52h34M58 126h100M58 148h84M58 170h94" stroke="var(--color-line)" strokeWidth="8" />
+      <path d="M58 88h96" stroke="var(--color-marker)" strokeWidth="18" strokeLinecap="butt" />
+      <path d="M62 88h82" stroke="var(--color-ink)" strokeWidth="6" />
+    </g>
+  )
+}
+
+function CodePicture() {
+  return (
+    <g transform="rotate(-6 110 110)">
+      <rect x="26" y="26" width="190" height="170" rx="12" fill="var(--color-accent)" />
+      <path d="M26 54h190" stroke="var(--color-ink)" strokeWidth="5" />
+      <path d="M44 41h.1M60 41h.1M76 41h.1" stroke="#fff" strokeWidth="9" />
+      <path d="M46 78h46M64 100h78M82 144h52M64 166h34" stroke="#aab0ff" strokeWidth="8" />
+      <path d="M104 78h36" stroke="#fff" strokeWidth="8" />
+      <path d="M74 122h108" stroke="var(--color-marker)" strokeWidth="18" strokeLinecap="butt" />
+      <path d="M82 122h86" stroke="var(--color-ink)" strokeWidth="6" />
+    </g>
   )
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title}>
-      <h2 className="mb-4 text-xl font-semibold">{title}</h2>
+      <h2 className="mb-4 text-2xl font-bold">{title}</h2>
       {children}
     </section>
   )
@@ -129,10 +190,17 @@ function SessionRow({ session }: { session: Session }) {
     <li>
       <Link
         to={`/interview/${session.id}${isSubmitted(session) ? '/report' : ''}`}
-        className="group flex min-h-16 items-center justify-between gap-4 py-2"
+        className="group flex min-h-22 items-center justify-between gap-4 py-3"
       >
-        <span className="shrink-0">
-          <span className="block font-semibold group-hover:underline">{name}</span>
+        <span className="min-w-0">
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="text-lg font-bold group-hover:text-accent group-hover:underline">
+              {name}
+            </span>{' '}
+            <span className="rounded-lg bg-accent-soft px-2.5 py-0.5 font-semibold wrap-anywhere">
+              {sourceName(session)}
+            </span>
+          </span>{' '}
           <time dateTime={session.created_at} className="text-muted">
             {formatDate(session.created_at)}
           </time>
@@ -146,18 +214,18 @@ function SessionRow({ session }: { session: Session }) {
 function SessionState({ session }: { session: Session }) {
   switch (session.status) {
     case 'completed':
-      return <span className="text-xl font-semibold">{Math.round(session.score ?? 0)}%</span>
+      return <ScoreLens score={session.score ?? 0} className="text-lg" />
     case 'generating':
-      return <span className="text-right text-muted">Making questions...</span>
+      return <span className="text-right text-muted">Almost ready...</span>
     case 'grading':
-      return <span className="text-right text-muted">Checking answers...</span>
+      return <span className="text-right text-muted">Report on its way...</span>
     case 'failed':
-      return <span className="text-right text-danger">Did not finish</span>
+      return <span className="text-right font-semibold text-danger">Did not finish</span>
     case 'ready':
-      return <span className="text-right text-accent">Ready to start</span>
+      return <span className="rounded-full bg-marker px-4 py-1.5 text-right font-semibold">Ready to start</span>
     case 'in_progress':
       return (
-        <span className="text-right text-accent">
+        <span className="rounded-2xl bg-marker px-4 py-1.5 text-right font-semibold">
           Continue, {session.answered} of {session.question_count} answered
         </span>
       )
@@ -173,14 +241,17 @@ function WeakTopics({ topics }: { topics: TopicStats[] }) {
     <Card className="py-1! sm:py-2!">
       <ul className="divide-y divide-line">
         {weak.map(({ topic, score, question_count }) => (
-          <li key={topic} className="flex min-h-14 items-center justify-between gap-4 py-2">
+          <li key={topic} className="py-4">
+            <div className="flex items-center justify-between gap-4">
             <span>
-              <span className="block">{topicName(topic)}</span>
+              <span className="block text-lg font-bold">{topicName(topic)}</span>
               <span className="text-muted">
                 from {question_count} {question_count === 1 ? 'question' : 'questions'}
               </span>
             </span>
-            <span className="font-semibold">{Math.round(score)}%</span>
+            <span className="text-xl font-bold tabular-nums">{Math.round(score)}%</span>
+            </div>
+            <ScoreBar score={score} />
           </li>
         ))}
       </ul>

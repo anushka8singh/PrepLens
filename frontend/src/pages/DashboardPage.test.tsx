@@ -6,6 +6,7 @@ import { apiError, json, loggedIn, open } from '../test-app'
 const session = (more: Partial<Session>): Session => ({
   id: 'a',
   type: 'resume',
+  source_name: 'cv.pdf',
   practice: false,
   status: 'completed',
   question_count: 7,
@@ -51,10 +52,10 @@ test('a finished interview shows its date and score, and opens the report', asyn
 })
 
 test.each<[Partial<Session>, string, string]>([
-  [{ status: 'generating', answered: 0 }, 'Making questions...', '/interview/a'],
+  [{ status: 'generating', answered: 0 }, 'Almost ready...', '/interview/a'],
   [{ status: 'ready', answered: 0 }, 'Ready to start', '/interview/a'],
   [{ status: 'in_progress', answered: 2 }, '2 of 7 answered', '/interview/a'],
-  [{ status: 'grading' }, 'Checking answers...', '/interview/a/report'],
+  [{ status: 'grading' }, 'Report on its way...', '/interview/a/report'],
   [{ status: 'failed', answered: 0 }, 'Did not finish', '/interview/a'],
   [{ status: 'failed' }, 'Did not finish', '/interview/a/report'],
 ])('an unfinished interview %o leads to the right page', async (more, text, href) => {
@@ -86,6 +87,18 @@ test('marks practice interviews', async () => {
   expect(screen.queryByText('Resume interview')).toBeNull()
 })
 
+test('shows which resume or repo each interview was about', async () => {
+  dashboard([
+    session({}),
+    session({ id: 'b', type: 'project', source_name: 'asha/library' }),
+    session({ id: 'c', type: 'project', source_name: null }),
+  ])
+  const rows = await screen.findAllByRole('link', { name: /interview.*2026/ })
+  expect(rows[0].textContent).toMatch(/Resume interview.*cv\.pdf/)
+  expect(rows[1].textContent).toMatch(/Project interview.*asha\/library/)
+  expect(rows[2].textContent).toMatch(/Project interview.*Deleted project/)
+})
+
 test('says when no topic is weak', async () => {
   dashboard([session({})], [{ topic: 'projects', score: 80, question_count: 2, weak: false }])
   expect(await screen.findByText(/None so far/)).toBeTruthy()
@@ -98,7 +111,7 @@ test('updates by itself when grading ends', async () => {
     'GET /stats/topics': json([{ topic: 'skills', score: 10, question_count: 1, weak: true }]),
   }
   open('/dashboard', answers)
-  await screen.findByText('Checking answers...')
+  await screen.findByText('Report on its way...')
 
   answers['GET /sessions'] = json([session({ score: 40 })])
   expect(await screen.findByText('40%', {}, { timeout: 3500 })).toBeTruthy()

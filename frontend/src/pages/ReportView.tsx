@@ -2,17 +2,15 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 
-import {
-  disputeAnswer,
-  type PointResult,
-  type PointStatus,
-  type QuestionReport,
-  type Report,
-} from '../api/report'
+import { disputeAnswer, type QuestionReport, type Report } from '../api/report'
 import { practiseWeakTopics } from '../api/sessions'
 import { Button, ButtonLink } from '../components/Button'
 import { Card } from '../components/Card'
 import { CodeBlock } from '../components/CodeBlock'
+import { MarkedAnswer } from '../components/MarkedAnswer'
+import { PointList } from '../components/PointList'
+import { ScoreBar } from '../components/ScoreBar'
+import { ScoreLens } from '../components/ScoreLens'
 import { StatusMessage } from '../components/StatusMessage'
 import { formatDate, formatScore } from '../format'
 import { topicName } from '../topics'
@@ -22,49 +20,57 @@ export function ReportView({ report }: { report: Report }) {
 
   return (
     <div className="flex flex-col gap-10">
-      <div className="grid items-start gap-5 lg:grid-cols-[1fr_1.6fr]">
-        <Card>
-          <h2 className="text-muted">Overall score</h2>
-          <p className="mt-1 text-5xl font-semibold">{formatScore(report.score)}</p>
-          <p className="mt-3 text-muted">
-            {report.type === 'resume' ? 'Resume interview' : 'Project interview'},{' '}
-            {formatDate(report.submitted_at)}
-          </p>
-          <h2 className="mt-5 font-semibold">Weak topics</h2>
-          <p className="mt-1 text-muted">
+      <div className="grid overflow-hidden rounded-card shadow-sheet lg:grid-cols-[1fr_1.15fr]">
+        <div className="on-dark bg-accent p-6 text-white sm:p-10">
+          <div className="flex flex-wrap items-center gap-x-10 gap-y-6">
+            <ScoreLens score={report.score} handle className="text-5xl" />
+            <div>
+              <h2 className="text-2xl font-bold">Overall score</h2>
+              <p className="mt-1 text-white/85">
+                {report.type === 'resume' ? 'Resume interview' : 'Project interview'},{' '}
+                {formatDate(report.submitted_at)}
+              </p>
+            </div>
+          </div>
+          <h2 className="mt-9 text-xl font-bold">Weak topics</h2>
+          <p className="mt-1 text-lg text-white/90">
             {report.weak_topics.length > 0
               ? report.weak_topics.map(topicName).join(', ')
               : 'None. Every topic is at 50% or more.'}
           </p>
           {report.weak_topics.length > 0 && <PractiseButton sessionId={report.id} />}
-        </Card>
-        <Card>
-          <h2 className="text-xl font-semibold">Topic scores</h2>
-          <ul className="mt-4 flex flex-col gap-4">
+        </div>
+        <div className="bg-surface p-6 sm:p-10">
+          <h2 className="text-2xl font-bold">Topic scores</h2>
+          <ul className="mt-6 flex flex-col gap-6">
             {topics.map(([topic, score]) => (
               <li key={topic}>
-                <div className="flex justify-between gap-4">
-                  <span>
+                <div className="flex items-baseline justify-between gap-4 text-lg">
+                  <span className="font-semibold">
                     {topicName(topic)}
                     {report.weak_topics.includes(topic) && (
-                      <span className="text-muted"> (weak)</span>
+                      <span className="font-normal text-danger"> (weak)</span>
                     )}
                   </span>
-                  <span className="font-semibold">{formatScore(score)}</span>
+                  <span className="font-bold tabular-nums">{formatScore(score)}</span>
                 </div>
-                <div aria-hidden="true" className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-line">
-                  <div className="h-full bg-accent" style={{ width: `${score}%` }} />
-                </div>
+                <ScoreBar score={score} />
               </li>
             ))}
           </ul>
-        </Card>
+        </div>
       </div>
 
       <section aria-labelledby="questions" className="flex flex-col gap-5">
-        <h2 id="questions" className="text-xl font-semibold">
-          Your answers
-        </h2>
+        <div>
+          <h2 id="questions" className="text-3xl font-bold">
+            Your answers
+          </h2>
+          <p className="mt-2 text-muted">
+            <span className="marker text-ink">Marked words</span> earned a full point.{' '}
+            <span className="marker-partial text-ink">Dotted words</span> earned half a point.
+          </p>
+        </div>
         {report.questions.map((question) => (
           <QuestionCard key={question.answer_id} item={question} sessionId={report.id} />
         ))}
@@ -92,6 +98,7 @@ function PractiseButton({ sessionId }: { sessionId: string }) {
     <div className="mt-5 flex flex-col items-start gap-3">
       {practise.error && <StatusMessage tone="error">{practise.error.message}</StatusMessage>}
       <Button
+        variant="marker"
         disabled={practise.isPending}
         onClick={() =>
           practise.mutate(undefined, { onSuccess: ({ id }) => navigate(`/interview/${id}`) })
@@ -99,7 +106,7 @@ function PractiseButton({ sessionId }: { sessionId: string }) {
       >
         {practise.isPending ? 'Starting...' : 'Practise weak topics'}
       </Button>
-      <p className="text-muted">4 new questions on your weakest topics.</p>
+      <p className="text-white/85">4 new questions on your weakest topics.</p>
     </div>
   )
 }
@@ -109,48 +116,48 @@ function QuestionCard({ item, sessionId }: { item: QuestionReport; sessionId: st
 
   return (
     <Card>
-      <article aria-labelledby={item.answer_id} className="flex flex-col gap-6">
-        <div>
-          <p className="flex justify-between gap-4 text-muted">
-            <span>
+      <article aria-labelledby={item.answer_id} className="flex flex-col gap-7">
+        <div className="flex items-start justify-between gap-5">
+          <div className="min-w-0">
+            <p className="text-muted">
               Question {item.position}, {topicName(item.topic)}
-            </span>
-            <span className="font-semibold text-ink">{formatScore(item.score)}</span>
-          </p>
-          <h3
-            id={item.answer_id}
-            className="mt-2 text-lg font-semibold break-words whitespace-pre-line"
-          >
-            {item.text}
-          </h3>
-          {item.source.line && (
-            <p className="mt-2 break-words text-muted">From your resume: {item.source.line}</p>
-          )}
-          <CodeBlock {...item.source} />
+            </p>
+            <h3
+              id={item.answer_id}
+              className="mt-1.5 max-w-3xl text-2xl leading-snug font-bold break-words whitespace-pre-line"
+            >
+              {item.text}
+            </h3>
+            {item.source.line && (
+              <p className="mt-2 break-words text-muted">From your resume: {item.source.line}</p>
+            )}
+          </div>
+          <ScoreLens score={item.score} className="text-lg sm:text-xl" />
         </div>
+        <CodeBlock {...item.source} />
 
-        <Part title="Your answer">
-          {answered ? (
-            <p className="break-words whitespace-pre-line">{item.answer}</p>
-          ) : (
-            <p className="text-muted">You did not answer this question.</p>
-          )}
-        </Part>
-        <Part title="What a good answer covers">
-          <ul className="flex flex-col gap-3">
-            {item.points.map((point) => (
-              <Point key={point.point} result={point} />
-            ))}
-          </ul>
-        </Part>
-        {answered && (
-          <Part title="Feedback">
-            <p className="break-words">{item.feedback}</p>
+        <div className="grid gap-x-12 gap-y-7 lg:grid-cols-[1.15fr_1fr]">
+          <Part title="Your answer">
+            {answered ? (
+              <p className="text-lg leading-loose break-words whitespace-pre-line">
+                <MarkedAnswer answer={item.answer} points={item.points} />
+              </p>
+            ) : (
+              <p className="text-muted">You did not answer this question.</p>
+            )}
           </Part>
-        )}
-        <Part title="Sample answer">
-          <p className="break-words whitespace-pre-line">{item.sample_answer}</p>
-        </Part>
+          <Part title="What a good answer covers">
+            <PointList points={item.points} />
+          </Part>
+          {answered && (
+            <Part title="Feedback">
+              <p className="break-words">{item.feedback}</p>
+            </Part>
+          )}
+          <Part title="Sample answer">
+            <p className="break-words whitespace-pre-line">{item.sample_answer}</p>
+          </Part>
+        </div>
         {answered && <Dispute item={item} sessionId={sessionId} />}
       </article>
     </Card>
@@ -159,54 +166,10 @@ function QuestionCard({ item, sessionId }: { item: QuestionReport; sessionId: st
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="max-w-prose">
-      <h4 className="mb-1.5 font-semibold">{title}</h4>
+    <div className="max-w-prose min-w-0">
+      <h4 className="mb-2 text-lg font-bold">{title}</h4>
       {children}
     </div>
-  )
-}
-
-// Each status has its own words and its own shape, so nobody needs the colours.
-const statuses: Record<PointStatus, { text: string; look: string; icon: ReactNode }> = {
-  covered: {
-    text: 'Covered',
-    look: 'text-success',
-    icon: <path d="M7.5 12.5l3 3 6-6.5" />,
-  },
-  partial: {
-    text: 'Partly covered',
-    look: 'text-ink',
-    icon: <path d="M7.5 12h9" />,
-  },
-  missing: {
-    text: 'Missing',
-    look: 'text-danger',
-    icon: <path d="M8.5 8.5l7 7M15.5 8.5l-7 7" />,
-  },
-}
-
-function Point({ result }: { result: PointResult }) {
-  const { text, look, icon } = statuses[result.status]
-  return (
-    <li className="flex gap-3">
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        className={`size-6 shrink-0 ${look}`}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <circle cx="12" cy="12" r="10" />
-        {icon}
-      </svg>
-      <div className="min-w-0 break-words">
-        <span className={`font-semibold ${look}`}>{text}:</span> {result.point}
-        {result.quote && <p className="text-muted">You said: “{result.quote}”</p>}
-      </div>
-    </li>
   )
 }
 
@@ -243,7 +206,7 @@ function Dispute({ item, sessionId }: { item: QuestionReport; sessionId: string 
     )
   }
   return (
-    <div className="flex flex-col items-start gap-3">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-line pt-5">
       {dispute.error && <StatusMessage tone="error">{dispute.error.message}</StatusMessage>}
       <Button
         variant="secondary"

@@ -2,11 +2,10 @@ import type { ReactNode } from 'react'
 
 type Props = { children: ReactNode; className?: string }
 
+/** A white sheet on the page. */
 export function Card({ children, className = '' }: Props) {
   return (
-    <div
-      className={`rounded-card border border-line bg-surface p-5 sm:p-7 ${className}`}
-    >
+    <div className={`on-light rounded-card bg-surface p-5 shadow-sheet sm:p-8 ${className}`}>
       {children}
     </div>
   )

@@ -2,39 +2,59 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 
 import { isMissing } from '../api/client'
-import { deleteResume, type SavedResume } from '../api/resumes'
 import { formatDateTime } from '../format'
 import { Button, ButtonLink } from './Button'
 import { Card } from './Card'
 import { StatusMessage } from './StatusMessage'
 
+export type SavedItem = {
+  id: string
+  name: string
+  created_at: string
+  /** Shown before the date when the item is not ready. */
+  note?: string
+  open?: { to: string; label: string }
+}
+
+export type SavedKind = {
+  /** The query keys of the whole list and of one item. */
+  listKey: string
+  itemKey: string
+  /** Says what goes and what stays. */
+  question: string
+  remove: (id: string) => Promise<unknown>
+}
+
 type Props = {
-  resumes: SavedResume[]
-  /** Gets the file name. */
+  title: string
+  items: SavedItem[]
+  kind: SavedKind
+  /** Gets the name of the item. */
   onDeleted: (name: string) => void
 }
 
-export function SavedResumes({ resumes, onDeleted }: Props) {
+/** Things from before that can be used again or deleted. */
+export function SavedList({ title, items, ...rest }: Props) {
   const id = useId()
 
   return (
     <Card>
-      <h2 id={id} className="text-xl font-semibold">
-        Your saved resumes
+      <h2 id={id} className="text-xl font-bold">
+        {title}
       </h2>
       <ul aria-labelledby={id} className="mt-2 divide-y divide-line">
-        {resumes.map((resume) => (
-          <Row key={resume.id} resume={resume} onDeleted={onDeleted} />
+        {items.map((item) => (
+          <Row key={item.id} item={item} {...rest} />
         ))}
       </ul>
     </Card>
   )
 }
 
-const notes = { ready: '', processing: 'Still reading... ', failed: 'Could not be read. ' }
+type RowProps = { item: SavedItem } & Pick<Props, 'kind' | 'onDeleted'>
 
-function Row({ resume, onDeleted }: { resume: SavedResume; onDeleted: Props['onDeleted'] }) {
-  const { id, status, file_name: name, created_at } = resume
+function Row({ item, kind, onDeleted }: RowProps) {
+  const { id, name, created_at, note, open } = item
   const client = useQueryClient()
   const [asking, setAsking] = useState(false)
   // After "Keep it" the keyboard goes back to the Delete button.
@@ -42,7 +62,7 @@ function Row({ resume, onDeleted }: { resume: SavedResume; onDeleted: Props['onD
   const remove = useMutation({
     mutationFn: async () => {
       try {
-        await deleteResume(id)
+        await kind.remove(id)
       } catch (error) {
         // Already deleted in another tab, so there is nothing left to do.
         if (!isMissing(error)) throw error
@@ -50,10 +70,12 @@ function Row({ resume, onDeleted }: { resume: SavedResume; onDeleted: Props['onD
     },
     onSuccess: async () => {
       // An older list still on its way must not bring the row back.
-      await client.cancelQueries({ queryKey: ['resumes'] })
+      await client.cancelQueries({ queryKey: [kind.listKey] })
       onDeleted(name)
-      client.setQueryData<SavedResume[]>(['resumes'], (old) => old?.filter((r) => r.id !== id))
-      client.removeQueries({ queryKey: ['resume', id] })
+      client.setQueryData<{ id: string }[]>([kind.listKey], (old) =>
+        old?.filter((other) => other.id !== id),
+      )
+      client.removeQueries({ queryKey: [kind.itemKey, id] })
     },
   })
 
@@ -63,19 +85,15 @@ function Row({ resume, onDeleted }: { resume: SavedResume; onDeleted: Props['onD
         <div className="min-w-0">
           <p className="font-semibold wrap-anywhere">{name}</p>
           <p className="text-muted">
-            {notes[status]}
+            {note && `${note} `}
             <time dateTime={created_at}>{formatDateTime(created_at)}</time>
           </p>
         </div>
         {!asking && (
           <div className="flex flex-wrap gap-2">
-            {status !== 'processing' && (
-              <ButtonLink
-                to={`/new/resume/${id}/confirm`}
-                variant="secondary"
-                aria-label={`${status === 'ready' ? 'Use this resume' : 'Try again'}: ${name}`}
-              >
-                {status === 'ready' ? 'Use this resume' : 'Try again'}
+            {open && (
+              <ButtonLink to={open.to} variant="secondary" aria-label={`${open.label}: ${name}`}>
+                {open.label}
               </ButtonLink>
             )}
             <Button
@@ -91,7 +109,7 @@ function Row({ resume, onDeleted }: { resume: SavedResume; onDeleted: Props['onD
       </div>
       {asking && (
         <div role="group" aria-labelledby={`${id}-ask`} className="flex flex-col gap-3">
-          <p id={`${id}-ask`}>Delete this resume? Your past interviews and reports stay.</p>
+          <p id={`${id}-ask`}>{kind.question}</p>
           {remove.error && <StatusMessage tone="error">{remove.error.message}</StatusMessage>}
           <div className="flex flex-wrap gap-2">
             <Button disabled={remove.isPending} onClick={() => remove.mutate()}>

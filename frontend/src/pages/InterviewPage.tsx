@@ -29,7 +29,7 @@ export function InterviewPage() {
   return (
     <div className="flex flex-col gap-6">
       <title>Interview | PrepLens</title>
-      <h1 className="text-2xl font-semibold">Interview</h1>
+      <h1 className="text-3xl font-bold">Interview</h1>
       {!session ? (
         error ? (
           <LoadError message={error.message} onRetry={refetch} />
@@ -40,7 +40,7 @@ export function InterviewPage() {
         )
       ) : session.status === 'generating' ? (
         <Waiting
-          title="Making your questions..."
+          title="Setting up your interview..."
           text="This usually takes 1 to 4 minutes. You can leave this page: the interview is on your dashboard."
         />
       ) : (

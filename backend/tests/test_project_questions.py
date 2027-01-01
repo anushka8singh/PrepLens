@@ -313,7 +313,10 @@ def test_a_full_project_interview(
         assert "SECRET-POINT" not in body.text and "SECRET-SAMPLE" not in body.text
         asha.put(f"{url}/answers/{question['id']}", json={"text": "my answer"})
     # The report must not need the repo any more.
+    name = f"{project.owner}/{project.name}"
+    assert asha.get("/api/sessions").json()[0]["source_name"] == name
     assert asha.delete(f"/api/repos/{project.id}").status_code == 204
+    assert asha.get("/api/sessions").json()[0]["source_name"] is None
     assert asha.post(f"{url}/submit").status_code == 202
 
     assert asha.get(url).json()["score"] == 100

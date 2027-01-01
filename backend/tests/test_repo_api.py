@@ -188,6 +188,35 @@ def test_a_bad_link_is_refused_and_nothing_is_saved(
 # --- Daily limit ---
 
 
+def test_lists_only_own_repos_newest_first(asha, new_user, work: Work, db: Session) -> None:
+    assert asha.get("/api/repos").json() == []
+    old = add(asha).json()["id"]
+    # The clock of the database stands still during a test.
+    db.get(Repo, UUID(old)).created_at -= timedelta(hours=1)
+    db.commit()
+    work.github.sha = "b" * 40
+    new = add(asha).json()["id"]
+    ravi = new_user("ravi")
+    of_ravi = add(ravi).json()["id"]
+
+    rows = asha.get("/api/repos").json()
+    assert [row["id"] for row in rows] == [new, old]
+    assert set(rows[0]) == {"id", "status", "owner", "name", "created_at"}
+    assert (rows[0]["owner"], rows[0]["name"], rows[0]["status"]) == ("asha", "library", "ready")
+    assert [row["id"] for row in ravi.get("/api/repos").json()] == [of_ravi]
+
+
+def test_the_list_shows_stuck_work_as_failed(asha, new_user, work: Work, db: Session) -> None:
+    add_url(asha)
+    make_working(db, 9.9)
+    assert asha.get("/api/repos").json()[0]["status"] == "embedding"
+    make_working(db, 10.1)
+    new_user("ravi").get("/api/repos")
+    db.expire_all()
+    assert db.scalars(select(Repo)).one().status == "embedding"  # only the own ones
+    assert asha.get("/api/repos").json()[0]["status"] == "failed"
+
+
 def test_daily_limit_counts_deleted_repos(asha, new_user, work: Work, db: Session) -> None:
     urls = []
     for letter in "abc":
@@ -420,6 +449,7 @@ def test_every_endpoint_needs_a_login(client, method, path, body) -> None:
 
 def test_adding_needs_a_login(client, work: Work) -> None:
     assert result(add(client)) == (401, "NOT_LOGGED_IN")
+    assert result(client.get("/api/repos")) == (401, "NOT_LOGGED_IN")
 
 
 # --- Tech stack ---

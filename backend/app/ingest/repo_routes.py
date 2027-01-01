@@ -1,7 +1,8 @@
+from collections.abc import Sequence
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks
-from sqlalchemy import func, select
+from sqlalchemy import Row, func, select
 
 from app.auth.dependencies import CurrentUser
 from app.core.database import DbSession
@@ -9,11 +10,18 @@ from app.core.errors import AppError
 from app.ingest.repo import RepoError, get_github
 from app.ingest.repo_schemas import (
     RepoCreate,
+    RepoListItem,
     RepoResponse,
     RepoStarted,
     RepoUpdate,
 )
-from app.ingest.repo_tasks import claim_repo, fail_if_stuck, run_indexing, start_again
+from app.ingest.repo_tasks import (
+    claim_repo,
+    fail_if_stuck,
+    fail_stuck_repos,
+    run_indexing,
+    start_again,
+)
 from app.llm.limits import check_ai_limit
 from app.models import Repo, RepoChunk, RepoStatus, User
 
@@ -36,6 +44,17 @@ def add_repo(
     if needs_run:
         tasks.add_task(run_indexing, repo.id, repo.processing_started_at)
     return repo
+
+
+@router.get("", response_model=list[RepoListItem])
+def list_repos(user: CurrentUser, db: DbSession) -> Sequence[Row]:
+    fail_stuck_repos(db, user.id)
+    query = (
+        select(Repo.id, Repo.owner, Repo.name, Repo.status, Repo.created_at)
+        .where(Repo.user_id == user.id)
+        .order_by(Repo.created_at.desc(), Repo.id)
+    )
+    return db.execute(query).all()
 
 
 @router.get("/{repo_id}", response_model=RepoResponse)

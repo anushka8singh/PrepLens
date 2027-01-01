@@ -152,6 +152,22 @@ def test_full_interview_never_shows_the_expected_answers(asha, llm, db: Session)
     assert db.scalars(select(Question)).first().sample_answer == "SECRET-SAMPLE"
 
 
+def test_an_interview_has_the_name_of_its_resume(asha, llm) -> None:
+    llm(PARSED, DRAFTS)
+    resume_id = add_resume(asha)
+    body = {"type": "resume", "source_id": resume_id, "question_count": 6}
+    url = f"/api/sessions/{asha.post('/api/sessions', json=body).json()['id']}"
+
+    def names() -> list[str | None]:
+        one, row = asha.get(url).json(), asha.get("/api/sessions").json()[0]
+        return [one["source_name"], row["source_name"]]
+
+    file_name = asha.get(f"/api/resumes/{resume_id}").json()["file_name"]
+    assert names() == [file_name, file_name]
+    asha.delete(f"/api/resumes/{resume_id}")
+    assert names() == [None, None]
+
+
 @pytest.mark.parametrize("status", ["generating", "ready", "in_progress", "grading", "failed"])
 def test_expected_answers_are_hidden_in_every_open_status(
     asha, llm, db: Session, status: str

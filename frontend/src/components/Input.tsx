@@ -3,7 +3,7 @@ import { useId, type ComponentProps, type ReactNode } from 'react'
 type FieldProps = { label: string; hint?: string; error?: string }
 
 const look =
-  'min-h-11 w-full rounded-control border border-muted bg-surface px-3.5 aria-invalid:border-2 aria-invalid:border-danger'
+  'min-h-12 w-full rounded-control border border-muted/70 bg-surface px-3.5 hover:border-accent aria-invalid:border-2 aria-invalid:border-danger'
 
 type InputProps = Omit<ComponentProps<'input'>, 'id' | 'className'> & FieldProps
 
@@ -12,7 +12,7 @@ export function Input({ label, hint, error, ...rest }: InputProps) {
     <Field label={label} hint={hint} error={error}>
       {(link) => (
         <input
-          className={`${look} file:mr-3 file:cursor-pointer file:rounded-control file:bg-accent-soft file:px-3 file:py-1.5 file:font-semibold file:text-accent ${rest.type === 'file' ? 'py-2 pl-2!' : ''}`}
+          className={`${look} file:mr-4 file:cursor-pointer file:rounded-control file:bg-accent file:px-4 file:py-2.5 file:font-semibold file:text-white ${rest.type === 'file' ? 'cursor-pointer border-2 border-dashed border-accent/50 bg-accent-soft/50 px-5! py-8' : ''}`}
           {...link}
           {...rest}
         />

@@ -10,6 +10,7 @@ const asUser = {
   'GET /sessions': json([]),
   'GET /resumes': json([]),
   'GET /resumes/7': apiError(500, 'SERVER_ERROR'),
+  'GET /repos': json([]),
   'GET /repos/7': apiError(500, 'SERVER_ERROR'),
   'GET /sessions/7': apiError(500, 'SERVER_ERROR'),
 }

@@ -63,7 +63,7 @@ export function AnswerBox({ text, state, locked, onChange, mode, onMode, recorde
         <div
           role="group"
           aria-label="How to answer"
-          className="flex gap-1 self-start rounded-control bg-accent-soft p-1"
+          className="flex gap-1 self-start rounded-xl bg-accent-soft p-1.5"
         >
           {(['type', 'record'] as const).map((value) => (
             <button
@@ -71,7 +71,7 @@ export function AnswerBox({ text, state, locked, onChange, mode, onMode, recorde
               type="button"
               aria-pressed={mode === value}
               onClick={() => choose(value)}
-              className="min-h-11 cursor-pointer rounded-md px-4.5 font-semibold text-muted aria-pressed:bg-surface aria-pressed:text-ink"
+              className="min-h-11 cursor-pointer rounded-lg px-6 font-semibold text-muted hover:text-ink aria-pressed:bg-accent aria-pressed:text-white"
             >
               {value === 'type' ? 'Type' : 'Record'}
             </button>

@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 
 import { useCurrentUser } from '../hooks/useCurrentUser'
+import { Backdrop } from './Backdrop'
+import { Logo } from './Logo'
 import { LogoutButton } from './LogoutButton'
 
 const guestNav = [
@@ -13,12 +15,16 @@ const userNav = [
   { to: '/settings', text: 'Settings' },
 ]
 
+/** These pages have coloured areas that reach the edges of the window. */
+const fullWidth = ['/', '/login', '/signup']
+
 /** The header and page area shared by all screens. */
 export function Layout() {
   const { data: user } = useCurrentUser()
   const main = useRef<HTMLElement>(null)
   const { pathname } = useLocation()
   const lastPath = useRef(pathname)
+  const isFull = fullWidth.includes(pathname)
 
   // A new screen does not reload the page, so move the keyboard and the
   // screen reader to its start. Not on the first load: the browser does that.
@@ -30,27 +36,28 @@ export function Layout() {
   }, [pathname])
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="isolate flex min-h-dvh flex-col">
+      {!isFull && <Backdrop />}
       <a
         href="#main"
         className="sr-only rounded-control bg-surface font-semibold text-accent focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:px-4 focus:py-2.5"
       >
         Skip to content
       </a>
-      <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 px-4 py-2 sm:px-6">
+      <header className="bg-surface shadow-sheet">
+        <div className="wide flex flex-wrap items-center justify-between gap-x-4 py-3">
           <Link
             to={user ? '/dashboard' : '/'}
-            className="inline-flex min-h-11 items-center text-xl font-semibold"
+            className="inline-flex min-h-11 items-center"
           >
-            PrepLens
+            <Logo />
           </Link>
-          <nav aria-label="Main" className="flex flex-wrap gap-x-5">
+          <nav aria-label="Main" className="flex flex-wrap gap-x-6">
             {(user ? userNav : guestNav).map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
-                className="inline-flex min-h-11 items-center text-accent hover:underline aria-[current=page]:font-semibold aria-[current=page]:underline"
+                className="inline-flex min-h-11 items-center font-semibold decoration-marker-dark decoration-3 underline-offset-8 hover:underline aria-[current=page]:underline"
               >
                 {item.text}
               </NavLink>
@@ -63,7 +70,7 @@ export function Layout() {
         id="main"
         ref={main}
         tabIndex={-1}
-        className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 outline-none sm:px-6 sm:py-8"
+        className={`w-full flex-1 outline-none ${isFull ? 'flex flex-col' : 'wide py-8 sm:py-10'}`}
       >
         <Outlet />
       </main>

@@ -77,12 +77,17 @@ test('shows everything about an answered question, with the status in words', as
   const card = within(await screen.findByRole('article', { name: 'Why Redis?' }))
   for (const text of [
     'From your resume: Added Redis caching',
-    'It keeps hot data in memory.',
     'Add how entries expire.',
     'Redis stores data in memory with a TTL.',
   ]) {
     expect(card.getByText(text)).toBeTruthy()
   }
+  const answer = card.getByText('hot data in memory').parentElement!
+  expect(answer.textContent).toBe('It keeps hot data in memory.')
+  expect([...answer.querySelectorAll('mark')].map((mark) => mark.textContent)).toEqual([
+    'keeps',
+    'hot data in memory',
+  ])
   expect(card.getAllByRole('listitem').map((point) => point.textContent)).toEqual([
     'Covered: Data is in memoryYou said: “hot data in memory”',
     'Partly covered: Entries expireYou said: “keeps”',
@@ -117,7 +122,7 @@ test('a failed "I disagree" can be tried again', async () => {
 test('waits while grading, then shows the report', async () => {
   const all = answers({ 'GET /sessions/s1': session('grading') })
   const { sent } = open('/interview/s1/report', all)
-  await screen.findByText('Checking your answers...')
+  await screen.findByText('Your report is on its way...')
   expect(sent('GET /sessions/s1/report')).toEqual([])
 
   all['GET /sessions/s1'] = session('completed')
@@ -135,7 +140,7 @@ test('failed grading can be tried again', async () => {
   open('/interview/s1/report', all)
   expect((await screen.findByRole('alert')).textContent).toBe('Your answers are saved.')
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-  expect(await screen.findByText('Checking your answers...')).toBeTruthy()
+  expect(await screen.findByText('Your report is on its way...')).toBeTruthy()
 })
 
 test('an interview that is not submitted opens its questions', async () => {
@@ -174,7 +179,7 @@ test('practises the weak topics in a new interview', async () => {
     'GET /sessions/s2': json({ id: 's2', type: 'resume', status: 'generating', question_count: 4, answered: 0 }),
   })
   fireEvent.click(await screen.findByRole('button', { name: 'Practise weak topics' }))
-  await screen.findByText('Making your questions...')
+  await screen.findByText('Setting up your interview...')
   expect(router.state.location.pathname).toBe('/interview/s2')
   expect(sent('POST /sessions/s1/practice')).toEqual([undefined])
 })

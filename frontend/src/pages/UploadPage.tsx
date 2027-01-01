@@ -1,16 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 
 import { ApiError } from '../api/client'
 import { POLL_MS } from '../api/queryClient'
-import { listResumes, uploadResume } from '../api/resumes'
+import { deleteResume, listResumes, uploadResume, type SavedResume } from '../api/resumes'
 import { Button } from '../components/Button'
 import { Card } from '../components/Card'
 import { Consent } from '../components/Consent'
 import { Input } from '../components/Input'
-import { LoadError } from '../components/LoadError'
-import { SavedResumes } from '../components/SavedResumes'
+import type { SavedItem } from '../components/SavedList'
+import { SavedPage } from '../components/SavedPage'
 import { StatusMessage } from '../components/StatusMessage'
 import { useFocusInvalid } from '../hooks/useFocusInvalid'
 
@@ -34,7 +34,26 @@ const isAboutFile = (error: Error) =>
   error instanceof ApiError &&
   (error.code.startsWith('RESUME_') || error.code === 'CONTENT_TOO_LARGE')
 
-/** Pick a saved resume or upload a new one. Without saved ones there is only the form. */
+export const kind = {
+  listKey: 'resumes',
+  itemKey: 'resume',
+  question: 'Delete this resume? Your past interviews and reports stay.',
+  remove: deleteResume,
+}
+const notes = { ready: undefined, processing: 'Getting ready...', failed: 'Could not be read.' }
+
+export function toItem({ id, status, file_name, created_at }: SavedResume): SavedItem {
+  const label = status === 'ready' ? 'Use this resume' : 'Try again'
+  return {
+    id,
+    name: file_name,
+    created_at,
+    note: notes[status],
+    open: status === 'processing' ? undefined : { to: `/new/resume/${id}/confirm`, label },
+  }
+}
+
+/** Pick a saved resume or upload a new one. */
 export function UploadPage() {
   const resumes = useQuery({
     queryKey: ['resumes'],
@@ -42,38 +61,15 @@ export function UploadPage() {
     refetchInterval: ({ state }) =>
       state.data?.some(({ status }) => status === 'processing') ? POLL_MS : false,
   })
-  const [deleted, setDeleted] = useState<string>()
-  const message = useRef<HTMLDivElement>(null)
-  // The pressed button is gone, so the keyboard and screen reader go to the message.
-  useEffect(() => {
-    if (deleted) message.current?.focus()
-  }, [deleted])
-  const hasSaved = !!resumes.data?.length
-
-  if (resumes.isPending) {
-    return (
-      <p role="status" className="text-muted">
-        Loading...
-      </p>
-    )
-  }
   return (
-    <div className="flex max-w-2xl flex-col gap-6">
-      <title>{`${hasSaved ? 'Choose' : 'Upload'} your resume | PrepLens`}</title>
-      {hasSaved && <h1 className="text-2xl font-semibold">Choose your resume</h1>}
-      {deleted && (
-        <div ref={message} tabIndex={-1} className="break-words outline-none">
-          <StatusMessage tone="success">{deleted} was deleted.</StatusMessage>
-        </div>
-      )}
-      {resumes.data ? (
-        hasSaved && <SavedResumes resumes={resumes.data} onDeleted={setDeleted} />
-      ) : (
-        // The form below still works.
-        <LoadError message={resumes.error.message} onRetry={resumes.refetch} />
-      )}
-      <UploadForm Heading={hasSaved ? 'h2' : 'h1'} />
-    </div>
+    <SavedPage
+      query={resumes}
+      toItem={toItem}
+      kind={kind}
+      titles={{ choose: 'Choose your resume', add: 'Upload your resume' }}
+      listTitle="Your saved resumes"
+      form={(Heading) => <UploadForm Heading={Heading} />}
+    />
   )
 }
 
@@ -124,7 +120,7 @@ function UploadForm({ Heading }: { Heading: 'h1' | 'h2' }) {
 
   return (
     <Card>
-      <Heading className={`font-semibold ${Heading === 'h1' ? 'text-2xl' : 'text-xl'}`}>
+      <Heading className={`font-bold ${Heading === 'h1' ? 'text-3xl' : 'text-xl'}`}>
         {Heading === 'h1' ? 'Upload your resume' : 'Upload another resume'}
       </Heading>
       <form ref={form} noValidate onSubmit={submit} className="mt-6 flex flex-col gap-6">
@@ -156,9 +152,8 @@ function UploadForm({ Heading }: { Heading: 'h1' | 'h2' }) {
             and companies can stay in the text.
           </li>
           <li>
-            The text and your answers go to Google Gemini, which writes the
-            questions and checks the answers. Google may use this data to
-            improve its products.
+            The text and your answers are shared with Google, which may use them
+            to improve its products.
           </li>
         </Consent>
 

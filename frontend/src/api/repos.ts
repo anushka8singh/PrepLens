@@ -9,6 +9,7 @@ export type Repo = {
   status: RepoStatus
   owner: string
   name: string
+  created_at: string
   /** Parts of the code that are ready for search. Both are 0 before "embedding". */
   chunks_done: number
   chunks_total: number
@@ -16,9 +17,16 @@ export type Repo = {
   error: string | null
 }
 
+/** One row of the list of saved projects. */
+export type SavedRepo = Pick<Repo, 'id' | 'status' | 'owner' | 'name' | 'created_at'>
+
 type Started = { id: string; status: RepoStatus }
 
 export const addRepo = (url: string) => api.post<Started>('/repos', { url })
+
+export const listRepos = (signal?: AbortSignal) => api.get<SavedRepo[]>('/repos', { signal })
+
+export const deleteRepo = (id: string) => api.delete(`/repos/${id}`)
 
 export const getRepo = (id: string, signal?: AbortSignal) =>
   api.get<Repo>(`/repos/${id}`, { signal })

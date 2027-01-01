@@ -35,7 +35,9 @@ from app.models import (
     InterviewSession,
     LLMUsage,
     Question,
+    Repo,
     RepoStatus,
+    Resume,
     ResumeStatus,
     SessionStatus,
     SessionType,
@@ -45,6 +47,16 @@ from app.models import (
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
 MAX_LISTED = 100
+
+# An interview has a resume or a repo, and neither after that one was deleted.
+SOURCE_NAME = func.coalesce(
+    select(Resume.file_name)
+    .where(Resume.id == InterviewSession.resume_id)
+    .scalar_subquery(),
+    select(Repo.owner + "/" + Repo.name)
+    .where(Repo.id == InterviewSession.repo_id)
+    .scalar_subquery(),
+)
 
 
 @router.post("", status_code=202, response_model=SessionStarted)
@@ -85,19 +97,22 @@ def list_sessions(user: CurrentUser, db: DbSession) -> list[SessionResponse]:
         .scalar_subquery()
     )
     rows = db.execute(
-        select(InterviewSession, answered)
+        select(InterviewSession, answered, SOURCE_NAME)
         .where(InterviewSession.user_id == user.id)
         .order_by(InterviewSession.created_at.desc(), InterviewSession.id)
         .limit(MAX_LISTED)
     )
-    return [_session_response(interview, count) for interview, count in rows]
+    return [_session_response(*row) for row in rows]
 
 
 @router.get("/{session_id}", response_model=SessionResponse)
 def get_session(session_id: UUID, user: CurrentUser, db: DbSession) -> SessionResponse:
     interview = get_own_interview(db, user, session_id)
     answered = sum(question.answer is not None for question in interview.questions)
-    return _session_response(interview, answered)
+    source_name = db.scalar(
+        select(SOURCE_NAME).where(InterviewSession.id == interview.id)
+    )
+    return _session_response(interview, answered, source_name)
 
 
 @router.delete("/{session_id}", status_code=204)
@@ -312,11 +327,14 @@ def _check_daily_limit(db: DbSession, user: User) -> None:
         )
 
 
-def _session_response(interview: InterviewSession, answered: int) -> SessionResponse:
+def _session_response(
+    interview: InterviewSession, answered: int, source_name: str | None
+) -> SessionResponse:
     return SessionResponse(
         id=interview.id,
         status=interview.status,
         type=interview.type,
+        source_name=source_name,
         practice=interview.topics is not None,
         question_count=interview.question_count,
         answered=answered,

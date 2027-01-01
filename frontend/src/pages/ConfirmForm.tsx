@@ -100,72 +100,74 @@ export function ConfirmForm({ resume }: { resume: Resume }) {
   }
 
   return (
-    <form ref={form} noValidate onSubmit={submit} className="flex max-w-3xl flex-col gap-6">
-      <p className="text-muted">
-        We found this in <span className="break-words">{resume.file_name}</span>. Correct
-        what is wrong, because your questions come from it.
-      </p>
+    <form ref={form} noValidate onSubmit={submit} className="grid items-start gap-6 lg:grid-cols-[1fr_24rem] lg:gap-8">
+      <div className="flex min-w-0 flex-col gap-6">
+        <p className="text-muted">
+          We found this in <span className="break-words">{resume.file_name}</span>. Correct
+          what is wrong, because your questions come from it.
+        </p>
 
-      <Card>
-        <Textarea
-          label="Skills"
-          hint="Separate them with commas."
-          error={
-            failure && hasNothing ? 'Add at least one skill or project for your questions.' : undefined
-          }
-          value={skills}
-          onChange={(event) => setSkills(event.target.value)}
-        />
-      </Card>
+        <Card>
+          <Textarea
+            label="Skills"
+            hint="Separate them with commas."
+            error={
+              failure && hasNothing ? 'Add at least one skill or project for your questions.' : undefined
+            }
+            value={skills}
+            onChange={(event) => setSkills(event.target.value)}
+          />
+        </Card>
 
-      <section aria-labelledby="projects" className="flex flex-col gap-4">
-        <h2 id="projects" className="text-xl font-semibold">
-          Projects
-        </h2>
-        {projects.length === 0 && <p className="text-muted">No projects yet.</p>}
-        {projects.map((draft, index) => (
-          <Card key={draft.key}>
-            <div role="group" aria-label={`Project ${index + 1}`} className="flex flex-col gap-4">
-              <Input
-                label="Project name"
-                autoFocus={draft.added}
-                error={failure && isUnnamed(draft) ? 'Give this project a name.' : undefined}
-                value={draft.name}
-                onChange={(event) => change(draft.key, { name: event.target.value })}
-              />
-              <Textarea
-                label="What it does and what you did"
-                value={draft.description}
-                onChange={(event) => change(draft.key, { description: event.target.value })}
-              />
-              <Input
-                label="Technologies"
-                hint="Separate them with commas."
-                value={draft.tech}
-                onChange={(event) => change(draft.key, { tech: event.target.value })}
-              />
-              <Button
-                variant="quiet"
-                className="self-start px-2!"
-                aria-label={`Remove project ${index + 1}`}
-                onClick={() => remove(draft.key)}
-              >
-                Remove project
-              </Button>
-            </div>
-          </Card>
-        ))}
-        <Button ref={addButton} variant="secondary" className="self-start" onClick={add}>
-          Add a project
+        <section aria-labelledby="projects" className="flex flex-col gap-4">
+          <h2 id="projects" className="text-xl font-bold">
+            Projects
+          </h2>
+          {projects.length === 0 && <p className="text-muted">No projects yet.</p>}
+          {projects.map((draft, index) => (
+            <Card key={draft.key}>
+              <div role="group" aria-label={`Project ${index + 1}`} className="flex flex-col gap-4">
+                <Input
+                  label="Project name"
+                  autoFocus={draft.added}
+                  error={failure && isUnnamed(draft) ? 'Give this project a name.' : undefined}
+                  value={draft.name}
+                  onChange={(event) => change(draft.key, { name: event.target.value })}
+                />
+                <Textarea
+                  label="What it does and what you did"
+                  value={draft.description}
+                  onChange={(event) => change(draft.key, { description: event.target.value })}
+                />
+                <Input
+                  label="Technologies"
+                  hint="Separate them with commas."
+                  value={draft.tech}
+                  onChange={(event) => change(draft.key, { tech: event.target.value })}
+                />
+                <Button
+                  variant="quiet"
+                  className="self-start px-2!"
+                  aria-label={`Remove project ${index + 1}`}
+                  onClick={() => remove(draft.key)}
+                >
+                  Remove project
+                </Button>
+              </div>
+            </Card>
+          ))}
+          <Button ref={addButton} variant="secondary" className="self-start" onClick={add}>
+            Add a project
+          </Button>
+        </section>
+      </div>
+      <Card className="flex flex-col gap-6 lg:sticky lg:top-6">
+        <CountPicker value={count} onChange={setCount} />
+        {start.error && <StatusMessage tone="error">{start.error.message}</StatusMessage>}
+        <Button type="submit" disabled={start.isPending}>
+          {start.isPending ? 'Starting...' : 'Start interview'}
         </Button>
-      </section>
-
-      <CountPicker value={count} onChange={setCount} />
-
-      {start.error && <StatusMessage tone="error">{start.error.message}</StatusMessage>}
-      <Button type="submit" disabled={start.isPending} className="sm:self-start">
-        {start.isPending ? 'Starting...' : 'Start interview'}
-      </Button>
+      </Card>
     </form>
   )
 }

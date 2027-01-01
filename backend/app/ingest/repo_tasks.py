@@ -231,6 +231,20 @@ def _is_stuck(repo: Repo) -> bool:
     )
 
 
+def fail_stuck_repos(db: Session, user_id: UUID) -> None:
+    """The same as `fail_if_stuck` for all repos of a user, before listing them."""
+    db.execute(
+        update(Repo)
+        .where(
+            Repo.user_id == user_id,
+            Repo.status.in_(WORKING),
+            Repo.processing_started_at < datetime.now(UTC) - STUCK_AFTER,
+        )
+        .values(status=RepoStatus.FAILED, error=STUCK_MESSAGE)
+    )
+    db.commit()
+
+
 def fail_if_stuck(db: Session, repo: Repo) -> None:
     if _is_stuck(repo):
         try:

@@ -25,6 +25,7 @@ const resume = (more: Partial<Resume> = {}): Resume => ({
 const session = (more: Partial<Session> = {}): Session => ({
   id: 's1',
   type: 'resume',
+  source_name: 'resume.pdf',
   practice: false,
   status: 'generating',
   question_count: 7,
@@ -176,7 +177,7 @@ test('shows which saved resumes are not ready, and updates by itself', async () 
     'GET /resumes': json([saved('r1', 'a.pdf', 'processing'), saved('r2', 'b.pdf', 'failed')]),
   })
   open('/new/resume', answers)
-  await screen.findByText(/Still reading/)
+  await screen.findByText(/Getting ready/)
   expect(screen.queryByRole('link', { name: /Use this resume/ })).toBeNull()
   expect(screen.getByText(/Could not be read/)).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Try again: b.pdf' }).getAttribute('href')).toBe(
@@ -241,7 +242,7 @@ const openConfirm = (answers: Answers) => open('/new/resume/r1/confirm', user(an
 test('waits for the resume, then stops asking', async () => {
   const answers = user({ 'GET /resumes/r1': json(resume({ status: 'processing', parsed: null })) })
   const { sent } = open('/new/resume/r1/confirm', answers)
-  await screen.findByText('Reading your resume...')
+  await screen.findByText('Getting to know you...')
 
   answers['GET /resumes/r1'] = json(resume())
   await screen.findByLabelText('Skills', {}, { timeout: 3500 })
@@ -262,7 +263,7 @@ test('a failed resume can be tried again', async () => {
   expect((await screen.findByRole('alert')).textContent).toBe('AI limit.')
   expect(screen.getByRole('link', { name: 'Upload another resume' })).toBeTruthy()
   press('Try again')
-  expect(await screen.findByText('Reading your resume...')).toBeTruthy()
+  expect(await screen.findByText('Getting to know you...')).toBeTruthy()
 })
 
 test.each([
@@ -282,7 +283,7 @@ test('starts without saving when nothing was changed', async () => {
   await screen.findByLabelText('Skills')
   press('Start interview')
 
-  await screen.findByText('Making your questions...')
+  await screen.findByText('Setting up your interview...')
   expect(router.state.location.pathname).toBe('/interview/s1')
   expect(sent('PATCH /resumes/r1')).toEqual([])
   expect(sent('POST /sessions')).toEqual([{ type: 'resume', source_id: 'r1', question_count: 7 }])
@@ -308,7 +309,7 @@ test('saves the corrections before the start', async () => {
   fireEvent.click(screen.getByLabelText('8'))
   press('Start interview')
 
-  await screen.findByText('Making your questions...')
+  await screen.findByText('Setting up your interview...')
   expect(sent('PATCH /resumes/r1')).toEqual([
     {
       skills: ['Python', 'SQL'],
@@ -356,7 +357,7 @@ test('splits a list at commas and new lines', () => {
 test('waits until the questions are ready', async () => {
   const answers = user({ 'GET /sessions/s1': json(session()) })
   open('/interview/s1', answers)
-  await screen.findByText('Making your questions...')
+  await screen.findByText('Setting up your interview...')
   answers['GET /sessions/s1/next'] = json({
     done: false,
     total: 7,
@@ -378,7 +379,7 @@ test('failed questions can be tried again', async () => {
   open('/interview/s1', answers)
   expect((await screen.findByRole('alert')).textContent).toBe('Not enough questions.')
   press('Try again')
-  expect(await screen.findByText('Making your questions...')).toBeTruthy()
+  expect(await screen.findByText('Setting up your interview...')).toBeTruthy()
 })
 
 test('a submitted interview opens its report', async () => {

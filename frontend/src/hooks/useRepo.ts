@@ -4,7 +4,7 @@ import { isMissing } from '../api/client'
 import { POLL_MS } from '../api/queryClient'
 import { getRepo, retryRepo, type Repo } from '../api/repos'
 
-const isWorking = ({ status }: Repo) => status !== 'ready' && status !== 'failed'
+export const isWorking = ({ status }: Pick<Repo, 'status'>) => status !== 'ready' && status !== 'failed'
 
 /** One repo and its progress. Asks again while the server is working on it. */
 export function useRepo(id: string) {

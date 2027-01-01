@@ -30,12 +30,12 @@ export function ReportPage() {
   return (
     <div className="flex flex-col gap-6">
       <title>Your report | PrepLens</title>
-      <h1 className="text-2xl font-semibold">Your report</h1>
+      <h1 className="text-3xl font-bold">Your report</h1>
       {report.data ? (
         <ReportView report={report.data} />
       ) : session?.status === 'grading' ? (
         <Waiting
-          title="Checking your answers..."
+          title="Your report is on its way..."
           text="This can take a few minutes. You can leave this page: the report will be on your dashboard."
         />
       ) : session?.status === 'failed' ? (

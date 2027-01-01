@@ -43,12 +43,17 @@ export function RecordPanel({ recorder, locked }: { recorder: Recorder; locked: 
           </Button>
         )}
       </div>
-      <p role="status" className="flex items-center gap-2 font-semibold empty:hidden">
+      <p role="status" className="flex items-center gap-3 font-semibold empty:hidden">
         {status === 'listening' && (
-          <span
-            aria-hidden="true"
-            className="size-3 shrink-0 rounded-full bg-danger motion-safe:animate-pulse"
-          />
+          <span aria-hidden="true" className="flex h-7 shrink-0 items-center gap-1">
+            {[14, 26, 18, 28, 12].map((height, index) => (
+              <span
+                key={height}
+                className="w-1 rounded-full bg-danger motion-safe:animate-voice"
+                style={{ height, animationDelay: `${index * -0.23}s` }}
+              />
+            ))}
+          </span>
         )}
         {statusText[status]}
       </p>

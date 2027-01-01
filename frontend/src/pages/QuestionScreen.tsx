@@ -150,19 +150,21 @@ function QuestionView(props: ViewProps) {
       <title>{`Question ${position} of ${total} | PrepLens`}</title>
       <Progress label="Question" value={position} max={total} />
 
-      <div className="grid items-start gap-5 lg:grid-cols-[1fr_1.2fr]">
-        <Card className="min-w-0">
-          <p className="text-muted">Topic: {topicName(question.topic)}</p>
+      <div className="grid gap-5 lg:min-h-[30rem] lg:grid-cols-[1fr_1.1fr]">
+        <div className="on-dark min-w-0 rounded-card bg-accent p-6 text-white sm:p-9">
+          <p className="inline-block rounded-full bg-white/15 px-4 py-1.5 font-semibold">
+            Topic: {topicName(question.topic)}
+          </p>
           <h1
             ref={heading}
             tabIndex={-1}
-            className="mt-3 text-xl leading-normal font-semibold break-words whitespace-pre-line outline-none sm:text-2xl sm:leading-normal"
+            className="mt-6 text-2xl leading-snug font-bold break-words whitespace-pre-line outline-none sm:text-[2rem] sm:leading-tight"
           >
             {question.text}
           </h1>
           <ListenButton speech={listen} />
           <CodeBlock {...question} />
-        </Card>
+        </div>
         <Card className="min-w-0">
           <AnswerBox
             text={text}
@@ -235,7 +237,7 @@ function EmptyWarning({ interview, empty }: { interview: Interview; empty: numbe
   return (
     <Card className="max-w-xl">
       <title>Empty answers | PrepLens</title>
-      <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold outline-none">
+      <h1 ref={heading} tabIndex={-1} className="text-3xl font-bold outline-none">
         {one ? `Question ${list} has no answer` : `Questions ${list} have no answer`}
       </h1>
       <p className="mt-2 mb-6 text-muted">

@@ -1,8 +1,8 @@
 import { useRef, type FormEvent, type ReactNode } from 'react'
 
 import { useFocusInvalid } from '../hooks/useFocusInvalid'
+import { AnswerSheet } from './AnswerSheet'
 import { Button } from './Button'
-import { Card } from './Card'
 import { StatusMessage } from './StatusMessage'
 
 type Props = {
@@ -32,17 +32,25 @@ export function AuthForm(props: Props) {
   }
 
   return (
-    <Card className="mx-auto max-w-md">
-      <title>{`${title} | PrepLens`}</title>
-      <h1 className="text-2xl font-semibold">{title}</h1>
-      <form ref={form} noValidate onSubmit={handleSubmit} className="mt-6 flex flex-col gap-5">
-        {children}
-        {formError && <StatusMessage tone="error">{formError}</StatusMessage>}
-        <Button type="submit" disabled={busy}>
-          {busy ? busyText : submitText}
-        </Button>
-      </form>
-      <p className="mt-5 text-muted">{footer}</p>
-    </Card>
+    <div className="grid flex-1 lg:grid-cols-[1.1fr_1fr]">
+      {/* Only a picture here. The landing page explains it. */}
+      <div aria-hidden="true" className="hidden place-items-center bg-accent px-12 py-14 lg:grid">
+        <AnswerSheet />
+      </div>
+      <div className="grid place-items-center bg-surface px-4 py-10 sm:px-6">
+        <div className="w-full max-w-md">
+          <title>{`${title} | PrepLens`}</title>
+          <h1 className="text-4xl font-bold">{title}</h1>
+          <form ref={form} noValidate onSubmit={handleSubmit} className="mt-8 flex flex-col gap-5">
+            {children}
+            {formError && <StatusMessage tone="error">{formError}</StatusMessage>}
+            <Button type="submit" disabled={busy}>
+              {busy ? busyText : submitText}
+            </Button>
+          </form>
+          <p className="mt-5 text-muted">{footer}</p>
+        </div>
+      </div>
+    </div>
   )
 }

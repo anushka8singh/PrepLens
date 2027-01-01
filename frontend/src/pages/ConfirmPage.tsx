@@ -34,7 +34,7 @@ export function ConfirmPage() {
   return (
     <div className="flex flex-col gap-6">
       <title>Check your details | PrepLens</title>
-      <h1 className="text-2xl font-semibold">Check your details</h1>
+      <h1 className="text-3xl font-bold">Check your details</h1>
       {resume?.status === 'ready' ? (
         <ConfirmForm key={id} resume={resume} />
       ) : resume?.status === 'failed' ? (
@@ -52,7 +52,7 @@ export function ConfirmPage() {
         <LoadError message={error.message} onRetry={refetch} />
       ) : resume ? (
         <Waiting
-          title="Reading your resume..."
+          title="Getting to know you..."
           text="This can take a minute or two. Please keep this page open."
         />
       ) : (

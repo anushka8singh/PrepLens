@@ -11,6 +11,8 @@ export type SessionStatus =
 export type Session = {
   id: string
   type: 'resume' | 'project'
+  /** The file name of the resume or owner/name of the repo. Null when it was deleted. */
+  source_name: string | null
   /** A short interview on the weak topics of an earlier one. */
   practice: boolean
   status: SessionStatus
@@ -46,6 +48,10 @@ export const practiseWeakTopics = (id: string) =>
 
 export const retrySession = (id: string) =>
   api.post<{ id: string; status: SessionStatus }>(`/sessions/${id}/retry`)
+
+/** What the interview was about, for lists. */
+export const sourceName = ({ type, source_name }: Session) =>
+  source_name ?? (type === 'resume' ? 'Deleted resume' : 'Deleted project')
 
 /** The server is making questions or grading, so ask again soon. */
 export const isWorking = ({ status }: Session) =>

@@ -11,12 +11,12 @@ test('a project interview, from the repo link to the report', async ({ page }) =
   await page.getByRole('link', { name: 'Start a project interview' }).click()
 
   await page.getByLabel('GitHub link').fill('https://github.com/asha/library')
-  await page.getByRole('button', { name: 'Read my code' }).click()
+  await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByText('We need your permission')).toBeVisible()
   await page.getByRole('checkbox').check()
-  await page.getByRole('button', { name: 'Read my code' }).click()
+  await page.getByRole('button', { name: 'Continue' }).click()
 
-  await expect(page.getByRole('heading', { name: 'Reading your project' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Getting to know your project' })).toBeVisible()
   await expect(page.getByText('asha/library')).toBeVisible()
   await page.reload() // the address keeps the repo
   await expect(page.getByRole('heading', { name: 'Check your project' })).toBeVisible()
@@ -46,10 +46,8 @@ test('a project interview, from the repo link to the report', async ({ page }) =
   await expect(page.getByText(HTML_IN_CODE).first()).toBeAttached()
   expect(await page.evaluate(() => 'hacked' in window)).toBe(false)
 
-  // The same commit is not read again.
+  // The saved project can be used again without the link.
   await page.getByRole('link', { name: 'Practise again' }).click()
-  await page.getByLabel('GitHub link').fill('https://github.com/asha/library')
-  await page.getByRole('checkbox').check()
-  await page.getByRole('button', { name: 'Read my code' }).click()
+  await page.getByRole('link', { name: 'Interview me again: asha/library' }).click()
   await expect(page.getByLabel('Technologies')).toHaveValue('Python, FastAPI, SQLite')
 })

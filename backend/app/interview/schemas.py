@@ -28,6 +28,8 @@ class SessionStarted(BaseModel):
 
 class SessionResponse(SessionStarted):
     type: SessionType
+    # The file name of the resume or owner/name of the repo. Empty when it was deleted.
+    source_name: str | None
     # A short interview on the weak topics of an earlier one.
     practice: bool
     question_count: int

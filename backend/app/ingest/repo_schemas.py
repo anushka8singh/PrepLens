@@ -30,6 +30,14 @@ class RepoStarted(BaseModel):
     status: RepoStatus
 
 
+class RepoListItem(RepoStarted):
+    """For choosing a saved project. Nothing from inside the code."""
+
+    owner: str
+    name: str
+    created_at: datetime
+
+
 class RepoResponse(RepoStarted):
     url: str
     owner: str

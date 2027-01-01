@@ -1,36 +1,127 @@
 @import 'tailwindcss';
 
-/* The "Focus" look: grey-white page, white cards, one green accent. */
+/*
+ * The "Marked up" look: white sheets, one strong blue, and a yellow
+ * highlighter. Yellow is only for what a user said well and for the one
+ * button that matters most on a blue area.
+ */
 @theme {
-  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-sans: 'Schibsted Grotesk Variable', system-ui, sans-serif;
 
-  --color-page: #f4f6f5;
+  --color-page: #f0f1fd;
   --color-surface: #ffffff;
-  --color-ink: #1a211e;
-  --color-muted: #56615c;
-  --color-line: #d5dbd8;
+  --color-ink: #11132b;
+  --color-muted: #545873;
+  --color-line: #d8dbf3;
 
-  --color-accent: #1e6b4f;
-  --color-accent-dark: #17543e;
-  --color-accent-soft: #e3efe9;
+  --color-accent: #2f3cf0;
+  --color-accent-dark: #1f29c4;
+  --color-accent-soft: #e5e7ff;
+  --color-marker: #ffe04a;
+  --color-marker-dark: #ffd000;
+  --color-marker-soft: #fff3c2;
 
-  --color-info-soft: #e6e9e8;
-  --color-success: #1d5429;
-  --color-success-soft: #e4f1e6;
-  --color-danger: #a6261d;
-  --color-danger-soft: #fbe9e7;
+  --color-info-soft: #e5e7ff;
+  --color-success: #0a6644;
+  --color-success-soft: #dcf5e9;
+  --color-danger: #c0232c;
+  --color-danger-dark: #991820;
+  --color-danger-soft: #ffe6e6;
 
-  --radius-control: 8px;
-  --radius-card: 10px;
+  --radius-control: 10px;
+  --radius-card: 20px;
+
+  --shadow-sheet: 0 1px 2px rgb(17 19 43 / 0.05), 0 10px 30px -14px rgb(17 19 43 / 0.16);
+
+  --animate-swipe: swipe 0.7s ease-out backwards;
+  --animate-scan: scan 3.2s ease-in-out infinite;
+  --animate-voice: voice 0.9s ease-in-out infinite alternate;
+
+  @keyframes swipe {
+    from {
+      background-size: 0% 100%;
+    }
+  }
+  @keyframes scan {
+    0%,
+    100% {
+      transform: translate(0, 0);
+    }
+    35% {
+      transform: translate(52px, 12px);
+    }
+    70% {
+      transform: translate(6px, 40px);
+    }
+  }
+  @keyframes voice {
+    from {
+      transform: scaleY(0.25);
+    }
+  }
 }
 
 @layer base {
   body {
-    @apply bg-page font-sans text-ink;
+    @apply overflow-x-clip bg-page font-sans text-ink;
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.015em;
+    text-wrap: balance;
   }
 
   /* Keyboard users always see where they are. */
   :focus-visible {
     @apply outline-3 outline-offset-2 outline-accent;
   }
+}
+
+/* On blue and dark areas a blue outline cannot be seen. White sheets inside
+   them go back to blue. */
+@utility on-dark {
+  & :focus-visible,
+  &:focus-visible {
+    outline-color: var(--color-marker);
+  }
+  & .on-light :focus-visible {
+    outline-color: var(--color-accent);
+  }
+}
+
+/* The width of every page: most of the window, but not endless on a big screen. */
+@utility wide {
+  @apply mx-auto w-full max-w-[112rem] px-4 sm:px-6 lg:px-14;
+}
+
+/* Faint lines like in a notebook. */
+@utility paper {
+  background: repeating-linear-gradient(transparent 0 35px, #e3e5fa 35px 36px) var(--color-page);
+}
+
+/* A stroke of the highlighter behind words. */
+@utility marker {
+  background: linear-gradient(var(--color-marker), var(--color-marker)) no-repeat 0 0 / 100% 100%;
+  border-radius: 3px;
+  box-decoration-break: clone;
+  color: inherit;
+  padding: 0.08em 0.15em;
+}
+
+/* The same for a big heading: a stroke through the lower half of the words. */
+@utility marker-heading {
+  background: linear-gradient(var(--color-marker), var(--color-marker)) no-repeat 0 88% / 100% 42%;
+  padding-inline: 0.08em;
+  margin-inline: -0.08em;
+  white-space: nowrap;
+}
+
+/* Only half right: a dotted line in place of the full stroke. */
+@utility marker-partial {
+  background: none;
+  color: inherit;
+  text-decoration: underline dotted 3px var(--color-marker-dark);
+  text-underline-offset: 5px;
 }
