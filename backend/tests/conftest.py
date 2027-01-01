@@ -4,11 +4,12 @@ from contextlib import contextmanager
 from pathlib import Path
 
 # Set before the app is imported. These win over .env: tests get a fixed secret
-# and can never use a real Gemini key or send a real email.
+# and can never use a real AI key or send a real email.
 os.environ |= {
     "APP_ENV": "development",
     "JWT_SECRET": "test-secret-with-more-than-32-characters",
     "GEMINI_API_KEY": "",
+    "GROQ_API_KEY": "",
     "PROXY_SECRET": "",
     "BREVO_API_KEY": "",
     "EMAIL_FROM": "",

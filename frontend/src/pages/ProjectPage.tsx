@@ -151,7 +151,8 @@ function LinkForm({ Heading }: { Heading: 'h1' | 'h2' }) {
           </li>
           <li>
             The code, the README and your answers are shared with Google, which
-            may use them to improve its products.
+            may use them to improve its products. When our Google limit is used
+            up, parts of them are shared with Groq, another AI company, instead.
           </li>
           <li>If other people wrote parts of the code, ask them first.</li>
         </Consent>

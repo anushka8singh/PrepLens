@@ -1,13 +1,19 @@
-"""The only place in the app that generates text with an LLM."""
+"""The only place in the app that generates text with an LLM.
 
+Gemini does the work. Groq takes over a call when the limit of Gemini is reached.
+"""
+
+import json
 import logging
+import math
 import random
 import time
 from collections.abc import Callable
 from copy import copy
 from functools import lru_cache
-from typing import NamedTuple, Protocol, TypeVar
+from typing import Any, NamedTuple, Protocol, TypeVar
 
+import httpx
 from google import genai
 from google.genai import types
 
@@ -36,6 +42,14 @@ MAX_INVALID_OUTPUT_RETRIES = 1
 BASE_DELAY_SECONDS = 1.0
 # For one request. A stuck model must not keep the user waiting for minutes.
 TIMEOUT_MS = 60_000
+
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_TIMEOUT_SECONDS = 60
+GROQ_MAX_RETRIES = 2
+# Its limits are per minute, so one minute is the longest useful wait.
+GROQ_MAX_WAIT_SECONDS = 65.0
+# Room for the longest answer we ask for, 11 questions, and some thinking.
+GROQ_OUTPUT_TOKENS = 4_000
 
 
 class LLMCall(NamedTuple):
@@ -99,6 +113,7 @@ class GeminiClient:
         model = self._model
         transient_retries = 0
         invalid_retries = 0
+        was_limited = False
         while True:
             tokens = None
             try:
@@ -111,8 +126,13 @@ class GeminiClient:
                 result = parse_output(interaction.output_text or "", schema)
             except LLMError as error:
                 self._report(purpose, model, tokens, type(error).__name__)
+                was_limited = was_limited or isinstance(error, LLMLimitError)
                 if isinstance(error, (LLMLimitError, LLMUnavailableError)):
                     if transient_retries == MAX_TRANSIENT_RETRIES:
+                        if was_limited and not isinstance(error, LLMLimitError):
+                            # The main model is over its limit, and the backup
+                            # model is busy. The limit is the real problem.
+                            raise LLMLimitError("Gemini usage limit reached.") from None
                         raise
                     if model != self._backup_model:
                         # Another model: no reason to wait first.
@@ -158,12 +178,208 @@ class GeminiClient:
     def _report(
         self, purpose: str, model: str, tokens: int | None, status: str
     ) -> None:
-        logger.info(
-            "LLM call purpose=%s model=%s status=%s tokens=%s",
-            purpose, model, status, tokens,
-        )  # fmt: skip
-        if self._on_call:
-            self._on_call(LLMCall(purpose, model, tokens, status))
+        _report(self._on_call, LLMCall(purpose, model, tokens, status))
+
+
+class GroqClient:
+    """The same job with Groq. Its free limits are small, so it is only a backup."""
+
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        tokens_per_minute: int,
+        *,
+        sleep: Callable[[float], None] = time.sleep,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        if not api_key:
+            raise LLMConfigError("GROQ_API_KEY is not set. Add it to .env.")
+        if not model:
+            raise LLMConfigError("GROQ_MODEL is not set. Add it to .env.")
+        self._api_key = api_key
+        self._model = model
+        self._tokens_per_minute = tokens_per_minute
+        self._sleep = sleep
+        self._transport = transport
+        self._on_call: Callable[[LLMCall], None] | None = None
+
+    def reporting_to(self, on_call: Callable[[LLMCall], None]) -> "GroqClient":
+        client = copy(self)
+        client._on_call = on_call
+        return client
+
+    def generate_json(self, prompt: str, schema: type[T], purpose: str) -> T:
+        body = self._body(prompt, schema)
+        # The docs do not say if the answer counts for the limit too, so it does here.
+        needed = estimate_tokens(json.dumps(body, ensure_ascii=False)) + GROQ_OUTPUT_TOKENS
+        if needed > self._tokens_per_minute:
+            raise LLMRequestError(
+                f"The prompt is too long for Groq (about {needed} tokens with the answer)."
+            )
+
+        retries = 0
+        while True:
+            tokens, wait = None, None
+            try:
+                response = self._request(body)
+                wait = _groq_wait(response)
+                answer = _read_groq(response, self._model)
+                tokens = answer.tokens
+                result = parse_output(answer.text, schema)
+            except LLMError as error:
+                self._report(purpose, tokens, type(error).__name__)
+                if retries == GROQ_MAX_RETRIES or not _can_retry_groq(error, wait):
+                    raise
+                retries += 1
+                logger.warning("Groq retry purpose=%s reason=%s", purpose, type(error).__name__)
+                if not isinstance(error, LLMInvalidOutputError):
+                    self._sleep(wait if wait is not None else BASE_DELAY_SECONDS * 2**retries)
+            else:
+                self._report(purpose, tokens, "ok")
+                return result
+
+    def _body(self, prompt: str, schema: type[BaseModel]) -> dict[str, Any]:
+        body = {
+            "model": self._model,
+            "messages": [{"role": "user", "content": prompt}],
+            "max_completion_tokens": GROQ_OUTPUT_TOKENS,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": schema.__name__,
+                    "strict": True,
+                    "schema": strict_schema(schema.model_json_schema()),
+                },
+            },
+        }
+        if self._model.startswith("openai/gpt-oss"):
+            # Thinking also uses up the few tokens there are.
+            body |= {"reasoning_effort": "low", "include_reasoning": False}
+        return body
+
+    def _request(self, body: dict[str, Any]) -> httpx.Response:
+        try:
+            with httpx.Client(
+                transport=self._transport, timeout=GROQ_TIMEOUT_SECONDS
+            ) as client:
+                headers = {"Authorization": f"Bearer {self._api_key}"}
+                return client.post(GROQ_URL, headers=headers, json=body)
+        except httpx.HTTPError:
+            raise LLMUnavailableError(
+                "Could not reach Groq, or it took too long."
+            ) from None
+
+    def _report(self, purpose: str, tokens: int | None, status: str) -> None:
+        _report(self._on_call, LLMCall(purpose, self._model, tokens, status))
+
+
+class ClientWithBackup:
+    """Asks `main`. If its limit is reached, `backup` gets the same prompt."""
+
+    def __init__(self, main: LLMClient, backup: LLMClient) -> None:
+        self._main = main
+        self._backup = backup
+
+    def reporting_to(self, on_call: Callable[[LLMCall], None]) -> "ClientWithBackup":
+        return ClientWithBackup(
+            self._main.reporting_to(on_call), self._backup.reporting_to(on_call)
+        )
+
+    def generate_json(self, prompt: str, schema: type[T], purpose: str) -> T:
+        try:
+            return self._main.generate_json(prompt, schema, purpose)
+        except LLMLimitError as limit:
+            logger.warning("LLM limit reached purpose=%s, trying the backup", purpose)
+            try:
+                return self._backup.generate_json(prompt, schema, purpose)
+            except LLMError as error:
+                logger.warning("The backup did not help: %s", error)
+                # The user sees "try again in a while", which is still true.
+                raise limit from None
+
+
+def _report(on_call: Callable[[LLMCall], None] | None, call: LLMCall) -> None:
+    logger.info(
+        "LLM call purpose=%s model=%s status=%s tokens=%s",
+        call.purpose, call.model, call.status, call.tokens,
+    )  # fmt: skip
+    if on_call:
+        on_call(call)
+
+
+def estimate_tokens(text: str) -> int:
+    """A careful guess. English has about 4 letters for a token, code about 3.5.
+    Other scripts, such as Hindi, can need a token for every letter."""
+    plain = sum(letter.isascii() for letter in text)
+    return math.ceil(plain / 3.5) + len(text) - plain
+
+
+def strict_schema(schema: Any) -> Any:
+    """Groq's strict mode: no extra fields, and every field is required."""
+    if isinstance(schema, list):
+        return [strict_schema(item) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    result = {}
+    for key, value in schema.items():
+        if key in ("properties", "$defs"):
+            # The keys in here are names of ours, so a field may be called "title".
+            result[key] = {name: strict_schema(part) for name, part in value.items()}
+        elif key not in ("title", "default"):
+            result[key] = strict_schema(value)
+    if schema.get("type") == "object":
+        result["additionalProperties"] = False
+        result["required"] = list(result.get("properties", {}))
+    return result
+
+
+class _GroqAnswer(NamedTuple):
+    text: str
+    tokens: int | None
+
+
+def _read_groq(response: httpx.Response, model: str) -> _GroqAnswer:
+    """The text of the answer, or our error. Never with Groq's own message, which may
+    repeat parts of the prompt."""
+    status = response.status_code
+    if status in (413, 429):
+        raise LLMLimitError(f"Groq usage limit reached (HTTP {status}).")
+    if status >= 500:
+        raise LLMUnavailableError(f"Groq is not available right now (HTTP {status}).")
+    if status in (401, 403):
+        raise LLMConfigError(
+            f"Groq did not accept the API key (HTTP {status}). Check GROQ_API_KEY in .env."
+        )
+    if status == 404:
+        raise LLMConfigError(f"Groq does not have the model {model}. Check GROQ_MODEL in .env.")
+    if status != 200:
+        raise LLMRequestError(f"Groq rejected the request (HTTP {status}).")
+    try:
+        body = response.json()
+        choice = body["choices"][0]
+        text, reason = choice["message"]["content"], choice["finish_reason"]
+        tokens = body.get("usage", {}).get("total_tokens")
+    except (ValueError, LookupError, TypeError, AttributeError):
+        raise LLMInvalidOutputError("Groq sent an unknown kind of answer.") from None
+    if reason != "stop" or not isinstance(text, str):
+        raise LLMInvalidOutputError("Groq did not finish its answer.")
+    return _GroqAnswer(text, tokens)
+
+
+def _groq_wait(response: httpx.Response) -> float | None:
+    """How many seconds Groq asks us to wait. Only sent with a 429."""
+    try:
+        return float(response.headers["retry-after"]) + 1
+    except (KeyError, ValueError):
+        return None
+
+
+def _can_retry_groq(error: LLMError, wait: float | None) -> bool:
+    if isinstance(error, LLMLimitError):
+        # Without a short wait it is the limit of the day, or the prompt is too long.
+        return wait is not None and wait <= GROQ_MAX_WAIT_SECONDS
+    return isinstance(error, (LLMUnavailableError, LLMInvalidOutputError))
 
 
 def parse_output(text: str, schema: type[T]) -> T:
@@ -232,10 +448,22 @@ def get_llm_client(on_call: Callable[[LLMCall], None] | None = None) -> LLMClien
 
 
 @lru_cache
-def _shared_client() -> GeminiClient:
+def _shared_client() -> GeminiClient | ClientWithBackup:
     settings = get_settings()
-    return GeminiClient(
+    gemini = GeminiClient(
         api_key=settings.gemini_api_key.get_secret_value(),
         model=settings.gemini_model,
         backup_model=settings.gemini_backup_model,
+    )
+    if not settings.groq_api_key.get_secret_value():
+        return gemini
+    return ClientWithBackup(gemini, get_groq_client())
+
+
+def get_groq_client() -> GroqClient:
+    settings = get_settings()
+    return GroqClient(
+        api_key=settings.groq_api_key.get_secret_value(),
+        model=settings.groq_model,
+        tokens_per_minute=settings.groq_tokens_per_minute,
     )

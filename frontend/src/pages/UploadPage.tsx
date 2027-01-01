@@ -153,7 +153,8 @@ function UploadForm({ Heading }: { Heading: 'h1' | 'h2' }) {
           </li>
           <li>
             The text and your answers are shared with Google, which may use them
-            to improve its products.
+            to improve its products. When our Google limit is used up, they are
+            shared with Groq, another AI company, instead.
           </li>
         </Consent>
 

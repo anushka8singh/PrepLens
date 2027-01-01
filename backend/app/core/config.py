@@ -58,6 +58,11 @@ class Settings(BaseSettings):
     gemini_backup_model: str = ""
     gemini_embedding_model: str = ""
 
+    # Takes over when the limit of Gemini is reached. Without a key there is no backup.
+    groq_api_key: SecretStr = SecretStr("")
+    groq_model: str = "openai/gpt-oss-120b"
+    groq_tokens_per_minute: int = 8_000
+
     # Empty works too, but GitHub then allows only 60 requests an hour.
     github_token: SecretStr = SecretStr("")
     repo_max_files: int = 200

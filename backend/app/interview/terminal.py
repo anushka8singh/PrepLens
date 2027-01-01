@@ -1,6 +1,8 @@
 """A full resume interview in the terminal.
 
-python -m app.interview.terminal resume.pdf [--count 7]
+python -m app.interview.terminal resume.pdf [--count 7] [--gemini-limit]
+
+--gemini-limit acts as if the limit of Gemini is reached, so Groq does everything.
 """
 
 import argparse
@@ -21,8 +23,8 @@ from app.interview.questions import (
     ResumeMaterial,
     make_questions,
 )
-from app.llm.client import LLMClient, get_llm_client
-from app.llm.errors import LLMError
+from app.llm.client import ClientWithBackup, LLMClient, get_groq_client, get_llm_client
+from app.llm.errors import LLMError, LLMLimitError
 
 
 def run_interview(pdf: bytes, question_count: int, llm: LLMClient) -> None:
@@ -102,16 +104,28 @@ def print_report(
         print(f"\nSample answer: {question.sample_answer}")
 
 
+class _OverLimit:
+    """Gemini on a day when its limit is reached."""
+
+    def generate_json(self, prompt: str, schema: type, purpose: str) -> None:
+        raise LLMLimitError("Gemini usage limit reached (simulated).")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Take a mock interview on a resume.")
     parser.add_argument("pdf", type=Path, help="path to the resume PDF")
     parser.add_argument("--count", type=int, choices=(6, 7, 8), default=7)
+    parser.add_argument("--gemini-limit", action="store_true", help="let Groq do it")
     args = parser.parse_args()
     for stream in (sys.stdin, sys.stdout):
         stream.reconfigure(encoding="utf-8")
 
     try:
-        run_interview(args.pdf.read_bytes(), args.count, get_llm_client())
+        if args.gemini_limit:
+            llm = ClientWithBackup(_OverLimit(), get_groq_client())
+        else:
+            llm = get_llm_client()
+        run_interview(args.pdf.read_bytes(), args.count, llm)
     except (OSError, ResumeError, LLMError, NotEnoughQuestionsError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
