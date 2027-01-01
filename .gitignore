@@ -28,6 +28,9 @@ Thumbs.db
 .vscode/
 .idea/
 
+# Resumes, answers and hand-made labels for the evals
+backend/evals/data/
+
 # Private notes
 docs/
 # Local instructions for Claude Code

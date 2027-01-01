@@ -92,6 +92,12 @@ cd frontend; npm run test:e2e; cd ..
 
 On Windows it uses Edge. On Mac or Linux, run `npx playwright install chromium` once.
 
+## Measure the quality of the AI
+
+`python -m evals.run` compares questions, grades and code searches with labels made by hand.
+Run it after every change of a prompt. [backend/evals/README.md](backend/evals/README.md)
+explains the files and the steps.
+
 ## The visitor's IP address in production
 
 The limits for signups and logins need the IP address of the visitor. In production

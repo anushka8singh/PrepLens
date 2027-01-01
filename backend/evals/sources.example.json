@@ -1,0 +1,13 @@
+{
+  "questions_per_source": 5,
+  "resumes": [
+    {"id": "resume1", "file": "resumes/resume1.pdf"},
+    {"id": "resume2", "file": "resumes/resume2.pdf"},
+    {"id": "resume3", "file": "resumes/resume3.pdf"}
+  ],
+  "repos": [
+    {"id": "repo1", "url": "https://github.com/owner/first-repo", "commit": ""},
+    {"id": "repo2", "url": "https://github.com/owner/second-repo", "commit": ""},
+    {"id": "repo3", "url": "https://github.com/owner/third-repo", "commit": ""}
+  ]
+}
