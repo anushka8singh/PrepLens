@@ -132,7 +132,7 @@ class GeminiEmbedder:
             config=types.EmbedContentConfig(output_dimensionality=EMBEDDING_SIZE),
         )
         usage = response.usage_metadata
-        self._report(purpose, usage.prompt_token_count if usage else None, "ok")
+        self._report(purpose, usage.prompt_token_count if usage else None, "ok", len(texts))
         vectors = [embedding.values or [] for embedding in response.embeddings or []]
         # A wrong count would silently give chunks the vector of other code.
         if len(vectors) != len(texts) or any(len(v) != EMBEDDING_SIZE for v in vectors):
@@ -142,9 +142,11 @@ class GeminiEmbedder:
             )
         return vectors
 
-    def _report(self, purpose: str, tokens: int | None, status: str) -> None:
+    def _report(
+        self, purpose: str, tokens: int | None, status: str, requests: int = 1
+    ) -> None:
         if self._on_call:
-            self._on_call(LLMCall(purpose, self._model, tokens, status))
+            self._on_call(LLMCall(purpose, self._model, tokens, status, requests))
 
 
 def get_embedder(on_call: Callable[[LLMCall], None] | None = None) -> Embedder:

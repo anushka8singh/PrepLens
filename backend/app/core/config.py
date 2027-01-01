@@ -29,8 +29,15 @@ class Settings(BaseSettings):
         "http://localhost:5173,http://127.0.0.1:5173,"
         "http://localhost:8000,http://127.0.0.1:8000"
     )
+    # For one username from one IP address, and for one username from anywhere.
     login_max_failures: int = 5
+    login_max_failures_per_username: int = 30
     login_window_minutes: int = 15
+    # New accounts from one IP address.
+    signups_per_ip: int = 5
+    signup_window_minutes: int = 60
+    # Vercel sends it with every request. Only then we believe its IP header.
+    proxy_secret: SecretStr = SecretStr("")
 
     # Empty means "not set": the app still starts, and the LLM client explains
     # what is missing when it is first used.
@@ -53,6 +60,9 @@ class Settings(BaseSettings):
     answer_max_chars: int = 3000
     interviews_per_day: int = 5
     repos_per_day: int = 3
+    # For the whole app. Keep them below the real quota of the models.
+    ai_requests_per_day: int = 200
+    embedding_requests_per_day: int = 900
 
     @property
     def allowed_origin_list(self) -> list[str]:

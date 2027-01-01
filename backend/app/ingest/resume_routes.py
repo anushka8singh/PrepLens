@@ -17,6 +17,7 @@ from app.ingest.resume_schemas import (
     ResumeUpdate,
 )
 from app.ingest.resume_tasks import fail_if_stuck, fail_stuck_resumes, run_parsing
+from app.llm.limits import check_ai_limit
 from app.models import Resume, ResumeStatus, User
 
 router = APIRouter(prefix="/resumes", tags=["resumes"])
@@ -30,6 +31,7 @@ def upload_resume(
 
     The PDF and the personal details in it are not kept.
     """
+    check_ai_limit(db)
     try:
         text = extract_text(file.file.read())
     except ResumeError as error:
@@ -89,6 +91,7 @@ def retry_resume(
     resume = get_own_resume(db, user, resume_id, lock=True)
     if resume.status != ResumeStatus.FAILED:
         raise AppError(409, "CANNOT_RETRY", "Only a failed resume can be retried.")
+    check_ai_limit(db)
     resume.status = ResumeStatus.PROCESSING
     resume.error = None
     resume.processing_started_at = datetime.now(UTC)

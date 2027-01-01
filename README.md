@@ -92,6 +92,40 @@ cd frontend; npm run test:e2e; cd ..
 
 On Windows it uses Edge. On Mac or Linux, run `npx playwright install chromium` once.
 
+## The visitor's IP address in production
+
+The limits for signups and logins need the IP address of the visitor. In production
+all requests reach the backend through Vercel, which sends the address in the
+`x-real-ip` header. Anyone could write that header, so the backend believes it only
+when the request also has the right `x-proxy-secret`.
+
+1. Make a secret in the same way as `JWT_SECRET`, but use a new one.
+2. Set it as `PROXY_SECRET` in Render and in Vercel.
+3. In `vercel.json`, send `/api` to Render with this route. `set` replaces a value
+   that a visitor may have sent:
+
+```json
+{
+  "src": "/api/(.*)",
+  "dest": "https://YOUR-BACKEND.onrender.com/api/$1",
+  "transforms": [
+    {
+      "type": "request.headers",
+      "op": "set",
+      "target": { "key": "x-proxy-secret" },
+      "args": "$PROXY_SECRET",
+      "env": ["PROXY_SECRET"]
+    }
+  ]
+}
+```
+
+After the first deployment, check it: make 5 accounts while sending a different made-up
+`x-real-ip` header each time, once through Vercel and once directly to Render. The next
+signup must be refused both times. If it is not, the header can be faked.
+
+Without `PROXY_SECRET`, all visitors in production share one limit.
+
 ## Stop
 
 Press `Ctrl+C` in both terminals, then run `docker compose down`.

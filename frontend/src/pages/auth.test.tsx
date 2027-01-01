@@ -70,6 +70,13 @@ test.each([
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
+test('signup says when there are too many new accounts', async () => {
+  const message = 'Too many new accounts from your network. Please try again later.'
+  await openSignup(guest({ 'POST /auth/signup': apiError(429, 'TOO_MANY_SIGNUPS', message) }))
+  press('Sign up')
+  expect((await screen.findByRole('alert')).textContent).toBe(message)
+})
+
 test('login returns to the page the user wanted', async () => {
   const { router } = open('/settings', guest({ 'POST /auth/login': loggedIn }))
   await heading('Log in')

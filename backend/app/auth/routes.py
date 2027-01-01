@@ -5,13 +5,14 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.auth.dependencies import COOKIE_NAME, CurrentUser
-from app.auth.limiter import login_limiter
+from app.auth.limiter import login_limiter, signup_limiter
 from app.auth.schemas import (
     USERNAME_PATTERN,
     LoginRequest,
     SignupRequest,
     UserResponse,
 )
+from app.core.client_ip import ClientIp
 from app.core.config import get_settings
 from app.core.database import DbSession
 from app.core.errors import AppError
@@ -27,7 +28,15 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 @router.post("/signup", status_code=201, response_model=UserResponse)
-def signup(data: SignupRequest, response: Response, db: DbSession) -> User:
+def signup(
+    data: SignupRequest, response: Response, db: DbSession, ip: ClientIp
+) -> User:
+    if not signup_limiter.start(ip):
+        raise AppError(
+            429,
+            "TOO_MANY_SIGNUPS",
+            "Too many new accounts from your network. Please try again later.",
+        )
     user = User(
         username=data.username,
         email=data.email,
@@ -39,6 +48,7 @@ def signup(data: SignupRequest, response: Response, db: DbSession) -> User:
         db.commit()
     except IntegrityError as error:
         db.rollback()
+        signup_limiter.failed(ip)
         # The database decides, so two signups at the same moment cannot both win.
         if "uq_users_username" in str(error.orig):
             raise AppError(409, "USERNAME_TAKEN", "This username is taken.") from None
@@ -50,9 +60,9 @@ def signup(data: SignupRequest, response: Response, db: DbSession) -> User:
 
 
 @router.post("/login", response_model=UserResponse)
-def login(data: LoginRequest, response: Response, db: DbSession) -> User:
+def login(data: LoginRequest, response: Response, db: DbSession, ip: ClientIp) -> User:
     username = data.username.strip().lower()
-    if not login_limiter.start(username):
+    if not login_limiter.start(username, ip):
         minutes = get_settings().login_window_minutes
         raise AppError(
             429,
@@ -67,7 +77,7 @@ def login(data: LoginRequest, response: Response, db: DbSession) -> User:
     if not verify_password(password, user.password_hash if user else None):
         raise AppError(401, "WRONG_LOGIN", "Username or password is incorrect.")
 
-    login_limiter.succeeded(username)
+    login_limiter.succeeded(username, ip)
     _set_login_cookie(response, user)
     return user
 

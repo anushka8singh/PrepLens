@@ -14,6 +14,7 @@ from app.ingest.repo_schemas import (
     RepoUpdate,
 )
 from app.ingest.repo_tasks import claim_repo, fail_if_stuck, run_indexing, start_again
+from app.llm.limits import check_ai_limit
 from app.models import Repo, RepoChunk, RepoStatus, User
 
 router = APIRouter(prefix="/repos", tags=["repos"])
@@ -67,6 +68,7 @@ def retry_repo(
     repo = get_own_repo(db, user, repo_id, lock=True)
     if repo.status != RepoStatus.FAILED:
         raise AppError(409, "CANNOT_RETRY", "Only a failed repo can be retried.")
+    check_ai_limit(db, embeddings=True)
     start_again(repo)
     db.commit()
     tasks.add_task(run_indexing, repo.id, repo.processing_started_at)

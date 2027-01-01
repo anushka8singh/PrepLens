@@ -45,6 +45,8 @@ class LLMCall(NamedTuple):
     model: str
     tokens: int | None
     status: str
+    # More than one for a batch of embeddings, as the provider counts it.
+    requests: int = 1
 
 
 class LLMClient(Protocol):

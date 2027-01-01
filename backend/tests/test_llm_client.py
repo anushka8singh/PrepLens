@@ -270,8 +270,8 @@ def test_every_request_is_reported() -> None:
     gemini.client.reporting_to(calls.append).generate_json(PROMPT, City, "test")
 
     assert calls == [
-        ("test", "test-model", None, "LLMUnavailableError"),
-        ("test", "test-model", 12, "LLMInvalidOutputError"),
-        ("test", "test-model", 12, "ok"),
+        ("test", "test-model", None, "LLMUnavailableError", 1),
+        ("test", "test-model", 12, "LLMInvalidOutputError", 1),
+        ("test", "test-model", 12, "ok", 1),
     ]
     assert gemini.client._on_call is None  # the shared client is not changed

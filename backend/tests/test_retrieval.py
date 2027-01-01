@@ -86,18 +86,19 @@ def test_a_wrong_count_or_size_is_an_error(reply: httpx2.Response) -> None:
 
 
 def test_every_request_is_reported() -> None:
-    reply = {"embeddings": [{"values": [0.0] * EMBEDDING_SIZE}]}
+    reply = {"embeddings": [{"values": [0.0] * EMBEDDING_SIZE}] * 2}
     counted = httpx2.Response(200, json=reply | {"usageMetadata": {"promptTokenCount": 7}})
     gemini = Gemini(fail(503), counted, vectors(1))
     calls = []
     embedder = gemini.embedder.reporting_to(calls.append)
-    embedder.embed_documents(["a"])
-    embedder.embed_query("b")
+    embedder.embed_documents(["a", "b"])
+    embedder.embed_query("c")
 
+    # Google counts every text as a request, also in a batch.
     assert calls == [
-        ("embed_chunks", "test-model", None, "LLMUnavailableError"),
-        ("embed_chunks", "test-model", 7, "ok"),
-        ("embed_query", "test-model", None, "ok"),
+        ("embed_chunks", "test-model", None, "LLMUnavailableError", 1),
+        ("embed_chunks", "test-model", 7, "ok", 2),
+        ("embed_query", "test-model", None, "ok", 1),
     ]
     assert gemini.embedder._on_call is None  # the shared embedder is not changed
 

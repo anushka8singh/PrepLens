@@ -29,6 +29,7 @@ from app.interview.tasks import (
     run_grading,
     run_question_making,
 )
+from app.llm.limits import check_ai_limit
 from app.models import (
     Answer,
     InterviewSession,
@@ -201,6 +202,8 @@ def retry_session(
     if interview.status != SessionStatus.FAILED:
         raise AppError(409, "CANNOT_RETRY", "Only a failed interview can be retried.")
 
+    check_ai_limit(db)
+
     # Continue with the step that failed.
     submitted = interview.submitted_at is not None
     interview.status = SessionStatus.GRADING if submitted else SessionStatus.GENERATING
@@ -235,6 +238,7 @@ def _start(
         if resume.status != ResumeStatus.READY:
             raise AppError(409, "RESUME_NOT_READY", "This resume is not ready yet.")
     _check_daily_limit(db, user)
+    check_ai_limit(db)
 
     interview = InterviewSession(
         user_id=user.id,

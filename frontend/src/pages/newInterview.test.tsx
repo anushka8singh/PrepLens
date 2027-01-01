@@ -118,6 +118,15 @@ test('shows why the server refused the file, at the file', async () => {
   await waitFor(() => expect(document.activeElement).toBe(input))
 })
 
+test('says when the app has reached its AI limit', async () => {
+  const message = 'PrepLens has reached its AI limit for today. Please try again later.'
+  await openUpload({ 'POST /resumes': apiError(429, 'AI_LIMIT', message) })
+  choose(pdf)
+  agree()
+  press('Upload resume')
+  expect((await screen.findByRole('alert')).textContent).toBe(message)
+})
+
 test('a server problem is not blamed on the file', async () => {
   await openUpload({ 'POST /resumes': apiError(500, 'SERVER_ERROR', 'Something went wrong.') })
   choose(pdf)

@@ -4,14 +4,16 @@ from uuid import uuid4
 
 import jwt
 import pytest
+from fastapi import Request
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import COOKIE_NAME
-from app.auth.limiter import LoginLimiter
+from app.auth.limiter import LoginLimiter, SignupLimiter
 from app.core import security
+from app.core.client_ip import client_ip
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.main import app
@@ -149,13 +151,125 @@ def test_a_good_login_clears_the_failures(client: TestClient) -> None:
 def test_limit_ends_after_15_minutes_and_memory_is_freed() -> None:
     now = [0.0]
     limiter = LoginLimiter(clock=lambda: now[0])
-    assert [limiter.start("asha") for _ in range(6)] == [True] * 5 + [False]
+    assert [limiter.start("asha", "ip1") for _ in range(6)] == [True] * 5 + [False]
     now[0] = 15 * 60 - 1
-    assert not limiter.start("asha")
+    assert not limiter.start("asha", "ip1")
     now[0] = 15 * 60
-    assert limiter.start("ravi")
-    assert set(limiter._attempts) == {"ravi"}
-    assert limiter.start("asha")
+    assert limiter.start("ravi", "ip1")
+    assert set(limiter._attempts) == {"ravi", ("ravi", "ip1")}
+    assert limiter.start("asha", "ip1")
+
+
+def test_a_username_also_has_a_limit_over_all_addresses() -> None:
+    limiter = LoginLimiter()
+    # Blocked attempts do not count, so one address adds only 5 of the 30.
+    allowed = [limiter.start("asha", f"ip{n}") for n in range(6) for _ in range(9)]
+    assert allowed == ([True] * 5 + [False] * 4) * 6
+    assert not limiter.start("asha", "new ip")
+    assert limiter.start("ravi", "ip0")
+
+
+def test_a_good_login_forgets_only_its_own_failures() -> None:
+    limiter = LoginLimiter(clock=lambda: 1.0)
+    for ip in ("own", "own", "stranger"):
+        limiter.start("asha", ip)
+    limiter.succeeded("asha", "own")
+    assert len(limiter._attempts["asha"]) == 1
+    assert ("asha", "own") not in limiter._attempts
+    assert len(limiter._attempts["asha", "stranger"]) == 1
+
+
+# --- Limits by IP address ---
+
+SECRET = "a made-up proxy secret"
+
+
+@pytest.fixture
+def proxy(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(get_settings(), "proxy_secret", SecretStr(SECRET))
+
+
+def via_proxy(ip: str, secret: str = SECRET) -> dict[str, str]:
+    return {"x-real-ip": ip, "x-proxy-secret": secret}
+
+
+def test_a_stranger_cannot_lock_the_user_out(client: TestClient, proxy: None) -> None:
+    signup(client)
+    client.headers.update(via_proxy("203.0.113.9"))
+    for _ in range(5):
+        assert login(client, password="wrong password").status_code == 401
+    assert code(login(client, password="wrong password")) == "TOO_MANY_LOGINS"
+
+    client.headers.update(via_proxy("198.51.100.7"))
+    assert login(client).status_code == 200
+
+
+def many_signups(client: TestClient, count: int, start: int = 0) -> list[int]:
+    return [
+        signup(client, username=f"user{n}", email=f"user{n}@example.com").status_code
+        for n in range(start, start + count)
+    ]
+
+
+def test_five_signups_from_one_address(client: TestClient, proxy: None) -> None:
+    client.headers.update(via_proxy("203.0.113.9"))
+    assert many_signups(client, 4) == [201] * 4
+    # These make no account, so they do not count.
+    for _ in range(3):
+        assert signup(client, username="user0").status_code == 409
+    assert many_signups(client, 1, start=4) == [201]
+
+    blocked = signup(client)
+    assert (blocked.status_code, code(blocked)) == (429, "TOO_MANY_SIGNUPS")
+    assert "try again later" in blocked.json()["error"]["message"]
+    client.headers.update(via_proxy("198.51.100.7"))
+    assert signup(client).status_code == 201
+
+
+def test_signup_limit_ends_after_an_hour() -> None:
+    now = [0.0]
+    limiter = SignupLimiter(clock=lambda: now[0])
+    assert [limiter.start("ip") for _ in range(6)] == [True] * 5 + [False]
+    now[0] = 60 * 60
+    assert limiter.start("ip")
+
+
+@pytest.mark.parametrize("secret", ["", "wrong"])
+@pytest.mark.parametrize("configured", ["", SECRET])
+def test_a_faked_address_does_not_help(
+    client: TestClient, monkeypatch, configured: str, secret: str
+) -> None:
+    monkeypatch.setattr(get_settings(), "proxy_secret", SecretStr(configured))
+    statuses = []
+    for n in range(6):
+        fake = f"203.0.113.{n}"
+        client.headers.update(via_proxy(fake, secret) | {"x-forwarded-for": fake})
+        statuses += many_signups(client, 1, start=n)
+    assert statuses == [201] * 5 + [429]
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        ("203.0.113.9", "203.0.113.9"),
+        ("::ffff:203.0.113.9", "203.0.113.9"),
+        ("2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64"),
+        ("not an address", "10.0.0.1"),
+        ("", "10.0.0.1"),
+    ],
+)
+def test_reading_the_address(proxy: None, header: str, expected: str) -> None:
+    assert read_address(via_proxy(header)) == expected
+
+
+def test_strange_letters_in_the_secret_are_only_wrong(proxy: None) -> None:
+    assert read_address(via_proxy("203.0.113.9", "\xe9")) == "10.0.0.1"
+
+
+def read_address(headers: dict[str, str]) -> str:
+    raw = [(key.encode(), value.encode("latin-1")) for key, value in headers.items()]
+    scope = {"type": "http", "headers": raw, "client": ("10.0.0.1", 1234)}
+    return client_ip(Request(scope))
 
 
 # --- Staying logged in ---

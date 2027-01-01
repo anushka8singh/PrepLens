@@ -20,6 +20,7 @@ from app.ingest.repo_schemas import RepoSummary
 from app.ingest.tech_stack import find_tech_stack
 from app.llm.client import LLMClient
 from app.llm.errors import LLMError, LLMLimitError
+from app.llm.limits import check_ai_limit
 from app.llm.prompts import render_prompt
 from app.llm.usage import llm_for_user, save_usage
 from app.models import LLMUsage, Repo, RepoChunk, RepoStatus, User
@@ -66,6 +67,7 @@ def claim_repo(db: Session, user: User, commit: RepoCommit) -> tuple[Repo, bool]
     )
     if repo is None:
         _check_daily_limit(db, user)
+        check_ai_limit(db, embeddings=True)
         repo = Repo(
             user_id=user.id,
             url=commit.url,
@@ -79,6 +81,7 @@ def claim_repo(db: Session, user: User, commit: RepoCommit) -> tuple[Repo, bool]
         if is_done or (repo.status in WORKING and not _is_stuck(repo)):
             db.commit()
             return repo, False
+        check_ai_limit(db, embeddings=True)
     start_again(repo)
     db.commit()
     return repo, True

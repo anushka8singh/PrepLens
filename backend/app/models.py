@@ -221,8 +221,8 @@ class Answer(Base):
 
 class LLMUsage(Base):
     __tablename__ = "llm_usage"
-    # For counting one user's calls today.
-    __table_args__ = (Index(None, "user_id", "created_at"),)
+    # For counting the calls of one user, and of everyone, today.
+    __table_args__ = (Index(None, "user_id", "created_at"), Index(None, "created_at"))
 
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     # Not foreign keys: they stay after the interview or repo is deleted, so
@@ -231,5 +231,7 @@ class LLMUsage(Base):
     repo_id: Mapped[UUID | None]
     purpose: Mapped[str]
     model: Mapped[str]
+    # What the provider counts: one for each text in a batch of embeddings.
+    requests: Mapped[int] = mapped_column(default=1, server_default=text("1"))
     tokens: Mapped[int | None]
     status: Mapped[str]
