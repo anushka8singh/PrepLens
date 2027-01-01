@@ -14,7 +14,12 @@ from pydantic import (
 USERNAME_PATTERN = r"^[a-z0-9_]{3,30}$"
 
 
+# Lower case, so one address cannot have two accounts.
+Email = Annotated[EmailStr, AfterValidator(str.lower)]
 # SecretStr keeps the password out of logs and error messages.
+NewPassword = Annotated[SecretStr, Field(min_length=8, max_length=128)]
+
+
 class SignupRequest(BaseModel):
     # Lower case, so "Asha" and "asha" cannot be two different users.
     username: Annotated[
@@ -24,13 +29,22 @@ class SignupRequest(BaseModel):
         ),
         Field(description="3 to 30 letters, numbers or underscores."),
     ]
-    email: Annotated[EmailStr, AfterValidator(str.lower)]
-    password: SecretStr = Field(min_length=8, max_length=128)
+    email: Email
+    password: NewPassword
 
 
 class LoginRequest(BaseModel):
     username: str = Field(max_length=200)
     password: SecretStr = Field(max_length=128)
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: Email
+
+
+class ResetPasswordRequest(BaseModel):
+    token: SecretStr = Field(max_length=200)
+    password: NewPassword
 
 
 class UserResponse(BaseModel):

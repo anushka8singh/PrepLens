@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router'
 
 import { AuthForm } from '../components/AuthForm'
 import { Input } from '../components/Input'
+import { StatusMessage } from '../components/StatusMessage'
 import { useLogin } from '../hooks/useAuthActions'
 
 type Errors = { username?: string; password?: string }
@@ -42,6 +43,11 @@ export function LoginPage() {
         </>
       }
     >
+      {state?.passwordChanged && (
+        <StatusMessage tone="success">
+          Your password is changed. Log in with the new one.
+        </StatusMessage>
+      )}
       <Input
         label="Username"
         name="username"
@@ -57,6 +63,9 @@ export function LoginPage() {
         autoComplete="current-password"
         error={errors.password}
       />
+      <Link to="/forgot-password" className="self-start text-accent underline">
+        Forgot your password?
+      </Link>
     </AuthForm>
   )
 }

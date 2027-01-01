@@ -19,7 +19,7 @@ type Props = {
   footer: ReactNode
 }
 
-/** The shared frame of the login and signup forms. */
+/** The shared frame of the login, signup and password forms. */
 export function AuthForm(props: Props) {
   const { title, submitText, busyText, busy, failure, formError, onSubmit, children, footer } = props
   const form = useRef<HTMLFormElement>(null)

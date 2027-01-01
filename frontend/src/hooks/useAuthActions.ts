@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
 
-import { login, logout, signup, type User } from '../api/auth'
+import { deleteAccount, login, logout, signup, type User } from '../api/auth'
 import { CURRENT_USER_KEY } from '../api/queryClient'
 import { clearDrafts } from '../drafts'
 
@@ -25,11 +25,14 @@ export function useSignup() {
   return useMutation({ mutationFn: signup, onSuccess: (user) => switchUser(client, user) })
 }
 
-export function useLogout() {
+export const useLogout = () => useLeave(logout)
+export const useDeleteAccount = () => useLeave(deleteAccount)
+
+function useLeave(mutationFn: () => Promise<void>) {
   const client = useQueryClient()
   const navigate = useNavigate()
   return useMutation({
-    mutationFn: logout,
+    mutationFn,
     onSuccess: async () => {
       // Leave the private page first. Otherwise RequireLogin would remember it
       // and open it for the next person who logs in on this computer.

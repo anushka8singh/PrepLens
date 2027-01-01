@@ -16,7 +16,7 @@ const userNav = [
 ]
 
 /** These pages have coloured areas that reach the edges of the window. */
-const fullWidth = ['/', '/login', '/signup']
+const fullWidth = ['/', '/login', '/signup', '/forgot-password', '/reset-password']
 
 /** The header and page area shared by all screens. */
 export function Layout() {

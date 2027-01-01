@@ -1,6 +1,6 @@
 """The backend for the Playwright tests: a new database and nothing from outside.
 
-The LLM, the embedding model and GitHub are fakes.
+The LLM, the embedding model, GitHub and the emails are fakes.
 
 Playwright starts it by itself, see frontend/playwright.config.ts.
 """
@@ -15,6 +15,7 @@ from pydantic import BaseModel
 # Also sets a fixed secret and removes the Gemini key.
 from tests.conftest import app, interview_tasks, migrate, resume_tasks, temporary_database
 
+from app.auth import password_reset, routes as auth_routes
 from app.core.config import get_settings
 from app.core.database import get_engine
 from app.ingest import repo_routes, repo_tasks
@@ -164,7 +165,18 @@ def _marks(count: int) -> GradingReply:
     )
 
 
+def fake_emails() -> None:
+    """Keep the emails in memory, where the browser test can read them."""
+    emails: list[dict[str, str]] = []
+    auth_routes.is_email_set_up = lambda: True
+    password_reset.send_email = lambda to, subject, text: emails.append(
+        {"to": to, "text": text}
+    )
+    app.add_api_route("/api/test/emails", lambda: emails)
+
+
 def main() -> None:
+    fake_emails()
     github, embedder = FakeGitHub(), SlowEmbedder()
     github.files = REPO_FILES
     for module in (resume_tasks, interview_tasks, repo_tasks):
@@ -175,6 +187,7 @@ def main() -> None:
         module.get_github = lambda: github
 
     with temporary_database("_e2e") as url:
+        os.environ["APP_URL"] = os.environ["ALLOWED_ORIGINS"]
         os.environ["DATABASE_URL"] = url.render_as_string(hide_password=False)
         get_settings.cache_clear()
         migrate(get_engine(), "head")

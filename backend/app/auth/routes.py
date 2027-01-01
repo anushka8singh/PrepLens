@@ -1,20 +1,24 @@
 import re
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, BackgroundTasks, Response
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.auth.dependencies import COOKIE_NAME, CurrentUser
-from app.auth.limiter import login_limiter, signup_limiter
+from app.auth.limiter import login_limiter, reset_limiter, signup_limiter
+from app.auth.password_reset import reset_password, send_reset_link
 from app.auth.schemas import (
     USERNAME_PATTERN,
+    ForgotPasswordRequest,
     LoginRequest,
+    ResetPasswordRequest,
     SignupRequest,
     UserResponse,
 )
 from app.core.client_ip import ClientIp
 from app.core.config import get_settings
 from app.core.database import DbSession
+from app.core.email import is_email_set_up
 from app.core.errors import AppError
 from app.core.security import (
     TOKEN_LIFETIME,
@@ -91,6 +95,45 @@ def logout(response: Response) -> None:
 @router.get("/me", response_model=UserResponse)
 def me(user: CurrentUser) -> User:
     return user
+
+
+@router.delete("/me", status_code=204)
+def delete_account(user: CurrentUser, response: Response, db: DbSession) -> None:
+    """Postgres deletes everything the user owns in the same step."""
+    db.delete(user)
+    db.commit()
+    response.delete_cookie(COOKIE_NAME, **_cookie_options())
+
+
+@router.post("/forgot-password", status_code=202)
+def forgot_password(
+    data: ForgotPasswordRequest, ip: ClientIp, tasks: BackgroundTasks
+) -> None:
+    """Every reply is the same for an email with and without an account."""
+    if not is_email_set_up():
+        raise AppError(
+            503, "EMAIL_NOT_SET_UP", "We cannot send emails right now. Please try again later."
+        )
+    if not reset_limiter.start(data.email, ip):
+        raise AppError(
+            429, "TOO_MANY_RESETS", "Too many reset emails. Please try again later."
+        )
+    tasks.add_task(send_reset_link, data.email)
+
+
+@router.post("/reset-password", status_code=204)
+def set_new_password(data: ResetPasswordRequest, db: DbSession, ip: ClientIp) -> None:
+    user = reset_password(
+        db, data.token.get_secret_value(), data.password.get_secret_value()
+    )
+    if user is None:
+        raise AppError(
+            400,
+            "RESET_LINK_INVALID",
+            "This link does not work any more. Please ask for a new one.",
+        )
+    # Failed guesses from before must not block the login with the new password.
+    login_limiter.succeeded(user.username, ip)
 
 
 def _set_login_cookie(response: Response, user: User) -> None:

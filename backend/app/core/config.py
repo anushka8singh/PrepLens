@@ -36,8 +36,19 @@ class Settings(BaseSettings):
     # New accounts from one IP address.
     signups_per_ip: int = 5
     signup_window_minutes: int = 60
+    # Requested password reset emails.
+    resets_per_email: int = 3
+    resets_per_ip: int = 10
+    reset_window_minutes: int = 60
     # Vercel sends it with every request. Only then we believe its IP header.
     proxy_secret: SecretStr = SecretStr("")
+
+    # The address of the website, for links in emails. Never taken from a request:
+    # a stranger could put their own website there.
+    app_url: str = "http://localhost:5173"
+    # Without these two, the app works but cannot send password reset emails.
+    brevo_api_key: SecretStr = SecretStr("")
+    email_from: str = ""
 
     # Empty means "not set": the app still starts, and the LLM client explains
     # what is missing when it is first used.

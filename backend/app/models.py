@@ -1,7 +1,8 @@
 """Database tables.
 
 Deletes are done by Postgres (ON DELETE), so they also hold for plain SQL:
-- deleting a user deletes everything they own
+- deleting a user deletes everything they own. Only llm_usage keeps its rows, without
+  the user, because the daily AI limit of the whole app counts them
 - deleting a resume or repo keeps its interviews and clears their resume_id/repo_id
 """
 
@@ -224,7 +225,9 @@ class LLMUsage(Base):
     # For counting the calls of one user, and of everyone, today.
     __table_args__ = (Index(None, "user_id", "created_at"), Index(None, "created_at"))
 
-    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
     # Not foreign keys: they stay after the interview or repo is deleted, so
     # deleting does not reset the daily limit.
     interview_id: Mapped[UUID | None]

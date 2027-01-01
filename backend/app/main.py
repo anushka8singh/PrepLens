@@ -7,6 +7,7 @@ from fastapi import APIRouter, FastAPI
 from app.auth.routes import router as auth_router
 from app.core.body_limit import LimitBodySize
 from app.core.config import get_settings
+from app.core.email import is_email_set_up
 from app.core.errors import CatchUnexpectedErrors, add_error_handlers
 from app.core.security import CheckOrigin, jwt_secret
 from app.ingest.repo_routes import router as repo_router
@@ -23,6 +24,8 @@ async def check_settings(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     if settings.app_env == "production" and not settings.proxy_secret.get_secret_value():
         logger.warning("PROXY_SECRET is not set: all visitors share one signup limit.")
+    if settings.app_env == "production" and not is_email_set_up():
+        logger.warning("BREVO_API_KEY or EMAIL_FROM is not set: no password reset emails.")
     yield
 
 

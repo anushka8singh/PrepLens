@@ -143,7 +143,11 @@ def test_deleting_a_user_deletes_only_their_data(db: Session, plain_sql: bool) -
         db.delete(asha)
     db.flush()
 
-    assert row_counts(db) == only_ravi
+    # The app-wide AI limit still counts the calls, but nothing says whose they were.
+    assert row_counts(db) == only_ravi | {"llm_usage": only_ravi["llm_usage"] + 1}
+    db.expire_all()
+    owners = db.scalars(select(LLMUsage.user_id)).all()
+    assert sorted(map(str, owners)) == sorted([str(ravi.id), "None"])
 
 
 @pytest.mark.parametrize(

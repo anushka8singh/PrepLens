@@ -85,5 +85,21 @@ class SignupLimiter(_Limiter):
                 self._attempts[ip].pop()
 
 
+class ResetLimiter(_Limiter):
+    """Counts requested reset emails, so nobody can flood an inbox.
+
+    Unknown emails count too, so the limit does not show which exist.
+    """
+
+    def start(self, email: str, ip: str) -> bool:
+        settings = get_settings()
+        limits = {
+            ("email", email): settings.resets_per_email,
+            ("ip", ip): settings.resets_per_ip,
+        }
+        return self._count(limits, settings.reset_window_minutes)
+
+
 login_limiter = LoginLimiter()
 signup_limiter = SignupLimiter()
+reset_limiter = ResetLimiter()

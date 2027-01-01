@@ -18,3 +18,8 @@ export type SignupData = LoginData & { email: string }
 export const login = (data: LoginData) => api.post<User>('/auth/login', data)
 export const signup = (data: SignupData) => api.post<User>('/auth/signup', data)
 export const logout = () => api.post<void>('/auth/logout')
+export const deleteAccount = () => api.delete('/auth/me')
+export const forgotPassword = (email: string) =>
+  api.post<null>('/auth/forgot-password', { email })
+export const resetPassword = (data: { token: string; password: string }) =>
+  api.post<void>('/auth/reset-password', data)

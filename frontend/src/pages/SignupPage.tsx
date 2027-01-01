@@ -6,12 +6,12 @@ import { ApiError } from '../api/client'
 import { AuthForm } from '../components/AuthForm'
 import { Input } from '../components/Input'
 import { useSignup } from '../hooks/useAuthActions'
+import { checkPassword, PASSWORD_RULE } from '../passwordRule'
 
 type Field = keyof SignupData
 type Errors = Partial<Record<Field, string>>
 
 const USERNAME_RULE = '3 to 30 letters, numbers or underscores.'
-const PASSWORD_RULE = 'At least 8 characters.'
 
 /** The same rules as the backend, so most mistakes show without a request. */
 function check({ username, email, password }: SignupData): Errors {
@@ -20,8 +20,8 @@ function check({ username, email, password }: SignupData): Errors {
   if (!/^\S+@\S+\.\S+$/.test(email)) {
     errors.email = 'Enter an email address, such as name@example.com.'
   }
-  if (password.length < 8) errors.password = 'Use at least 8 characters.'
-  if (password.length > 128) errors.password = 'Use at most 128 characters.'
+  const problem = checkPassword(password)
+  if (problem) errors.password = problem
   return errors
 }
 

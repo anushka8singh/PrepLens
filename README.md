@@ -82,21 +82,39 @@ cd backend; .venv\Scripts\python -m pytest; cd ..
 cd frontend; npm test; npm run build; cd ..
 ```
 
-One more test goes through the whole app in a real browser, from signup to report.
-It starts its own frontend and backend with a fake AI and a separate database,
-`preplens_e2e`, which is made new for each run. It needs no Gemini key and does not touch your data:
+The last tests go through the whole app in a real browser, from signup to report.
+They start their own frontend and backend with a fake AI, fake emails and a separate database,
+`preplens_e2e`, which is made new for each run. They need no Gemini key and do not touch your data:
 
 ```powershell
 cd frontend; npm run test:e2e; cd ..
 ```
 
-On Windows it uses Edge. On Mac or Linux, run `npx playwright install chromium` once.
+On Windows they use Edge. On Mac or Linux, run `npx playwright install chromium` once.
 
 ## Measure the quality of the AI
 
 `python -m evals.run` compares questions, grades and code searches with labels made by hand.
 Run it after every change of a prompt. [backend/evals/README.md](backend/evals/README.md)
 explains the files and the steps.
+
+## Password reset emails
+
+The app sends them through the HTTPS API of [Brevo](https://www.brevo.com). Without the
+settings below everything else works, and "Forgot password" says that emails cannot be sent.
+
+1. Make a Brevo account and add your email address as a sender. Brevo sends you an email to
+   verify it.
+2. Make an API key. Put it in `.env` as `BREVO_API_KEY`, and the sender as `EMAIL_FROM`.
+3. Send yourself a test email:
+
+```powershell
+cd backend; .venv\Scripts\python -m app.core.check_email you@example.com; cd ..
+```
+
+In production, also set `APP_URL` to the address of the website: the links in the emails
+start with it. If the emails work on your computer but not on the server, look at the
+authorised IP addresses in the security settings of Brevo. They can block a new server.
 
 ## The visitor's IP address in production
 

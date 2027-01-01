@@ -64,6 +64,13 @@ def test_requests_of_the_last_24_hours_are_added_up(db: Session) -> None:
     assert not is_open(db) and not is_open(db, embeddings=True)
 
 
+def test_deleting_an_account_does_not_reset_the_limit(db: Session) -> None:
+    use_up(db, 50)
+    db.delete(db.scalars(select(User).where(User.username == "ravi")).one())
+    db.commit()
+    assert not is_open(db)
+
+
 def test_embeddings_have_their_own_limit(db: Session) -> None:
     use_up(db, 89, "embed_chunks")
     assert is_open(db, embeddings=True)

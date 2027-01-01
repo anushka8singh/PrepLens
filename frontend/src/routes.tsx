@@ -6,13 +6,15 @@ import { RequireLogin } from './components/RequireLogin'
 import { ConfirmPage } from './pages/ConfirmPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { ErrorPage } from './pages/ErrorPage'
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { InterviewPage } from './pages/InterviewPage'
 import { LandingPage } from './pages/LandingPage'
 import { LoginPage } from './pages/LoginPage'
-import { PlaceholderPage } from './pages/PlaceholderPage'
 import { ProjectConfirmPage } from './pages/ProjectConfirmPage'
 import { ProjectPage } from './pages/ProjectPage'
 import { ReportPage } from './pages/ReportPage'
+import { ResetPasswordPage } from './pages/ResetPasswordPage'
+import { SettingsPage } from './pages/SettingsPage'
 import { SignupPage } from './pages/SignupPage'
 import { UploadPage } from './pages/UploadPage'
 
@@ -39,14 +41,8 @@ export const routes: RouteObject[] = [
               { path: '/login', element: <LoginPage /> },
             ],
           },
-          {
-            path: '/forgot-password',
-            element: <PlaceholderPage title="Forgot password" />,
-          },
-          {
-            path: '/reset-password',
-            element: <PlaceholderPage title="Set a new password" />,
-          },
+          { path: '/forgot-password', element: <ForgotPasswordPage /> },
+          { path: '/reset-password', element: <ResetPasswordPage /> },
           {
             path: '*',
             element: (
@@ -72,10 +68,7 @@ export const routes: RouteObject[] = [
               { path: '/new/project/:id/confirm', element: <ProjectConfirmPage /> },
               { path: '/interview/:sessionId', element: <InterviewPage /> },
               { path: '/interview/:sessionId/report', element: <ReportPage /> },
-              {
-                path: '/settings',
-                element: <PlaceholderPage title="Settings" />,
-              },
+              { path: '/settings', element: <SettingsPage /> },
             ],
           },
         ],

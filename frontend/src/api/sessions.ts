@@ -36,6 +36,8 @@ export const listSessions = (signal?: AbortSignal) =>
 export const getSession = (id: string, signal?: AbortSignal) =>
   api.get<Session>(`/sessions/${id}`, { signal })
 
+export const deleteSession = (id: string) => api.delete(`/sessions/${id}`)
+
 export const createSession = (data: {
   type: Session['type']
   source_id: string
