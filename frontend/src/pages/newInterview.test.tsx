@@ -64,6 +64,8 @@ test('uploads a PDF after consent and opens the confirm page', async () => {
     'POST /resumes': json({ id: 'r1', status: 'processing' }, 202),
     'GET /resumes/r1': json(resume()),
   })
+  // The user must know who gets the text before agreeing.
+  expect(screen.getByText(/shared with Google.*Groq/)).toBeTruthy()
   choose(pdf)
   agree()
   press('Upload resume')

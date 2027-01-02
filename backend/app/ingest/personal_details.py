@@ -3,13 +3,17 @@
 Emails, phones and links follow fixed patterns. Addresses do not, so they are
 found by where they sit (the header, a "Contact" section) and by how they look.
 When unsure, this prefers to remove a little too much.
+
+The text is written by strangers. Repeats in the patterns have limits, or one very
+long word would keep the whole server busy for minutes.
 """
 
 import re
+from typing import Any
 
 _EMAIL = re.compile(
-    r"[\w.+%-]+@(?=[\w.-]*[A-Za-z])[\w.-]+"  # needs a letter: keeps "recall@10"
-    r"|[\w.+%-]+\s?(?:@|[\[(]\s?at\s?[\])])\s?[\w-]+(?:\s?(?:\.|[\[(]\s?dot\s?[\])])\s?[\w-]+)+",
+    r"[\w.+%-]{1,64}@(?=[\w.-]*[A-Za-z])[\w.-]+"  # needs a letter: keeps "recall@10"
+    r"|[\w.+%-]{1,64}\s?(?:@|[\[(]\s?at\s?[\])])\s?[\w-]+(?:\s?(?:\.|[\[(]\s?dot\s?[\])])\s?[\w-]+)+",
     re.IGNORECASE,
 )
 
@@ -20,10 +24,10 @@ _PROFILE_SITES = (
 )
 _LINKS = (
     re.compile(r"(?:\bhttps?://|\bwww\.)\S+", re.IGNORECASE),
-    re.compile(rf"\b(?:[\w-]+\.)*(?:{_PROFILE_SITES})\.(?:com|org|io|net)\b\S*", re.IGNORECASE),
+    re.compile(rf"\b(?:[\w-]{{1,63}}\.){{0,5}}(?:{_PROFILE_SITES})\.(?:com|org|io|net)\b\S*", re.IGNORECASE),
     # Other bare domains. Lower case only, so "ASP.NET" and "backend.In" stay.
     re.compile(
-        r"(?<![\w.])(?!(?:socket|draw|asp|together)\.)(?:[a-z0-9-]+\.)+"
+        r"(?<![\w.])(?!(?:socket|draw|asp|together)\.)(?:[a-z0-9-]{1,63}\.){1,5}"
         r"(?:com|in|io|dev|me|app|net|org|co|ai|tech|xyz|site|online|page|link)\b(?:/\S*)?"
     ),
 )
@@ -58,7 +62,7 @@ _STREET_WORD = (
 _ADDRESS_LINE = re.compile(
     # "Flat 12, MG Road" or "221-B, Baker Street", but not "2023 - Road detection"
     r"^\W*(?!(?:19|20)\d\d\b)(?:(?:flat|house|plot|door|room|h\.?)\s*(?:no\.?)?[\s:#-]*)?"
-    rf"\d+[\w/-]*[\s,].*{_STREET_WORD}",
+    rf"\d[\w/-]*[\s,].*{_STREET_WORD}",
     re.IGNORECASE,
 )
 # "Pune - 411001", "Maharashtra 411 001", "PIN: 411001"
@@ -87,6 +91,18 @@ def remove_contact_details(text: str) -> str:
     lines = _drop_private_sections(_non_empty_lines(text))
     lines = _drop_addresses(lines)
     return "\n".join(line for line in map(_clean_line, lines) if line)
+
+
+def clean_details(value: Any) -> Any:
+    """The same for every text inside lists and dicts, such as a parsed resume."""
+    if isinstance(value, str):
+        return remove_contact_details(value)
+    if isinstance(value, list):
+        # A text that was only a phone number leaves nothing behind.
+        return [item for item in map(clean_details, value) if item != ""]
+    if isinstance(value, dict):
+        return {key: clean_details(item) for key, item in value.items()}
+    return value
 
 
 def _non_empty_lines(text: str) -> list[str]:

@@ -1,6 +1,7 @@
 import time
 from collections.abc import Callable, Hashable, Mapping
 from threading import Lock
+from uuid import UUID
 
 from app.core.config import get_settings
 
@@ -72,14 +73,20 @@ class LoginLimiter(_Limiter):
 
 
 class SignupLimiter(_Limiter):
-    """Counts new accounts for each IP address."""
+    """Counts new accounts for each IP address, and also every attempt.
+
+    "This email already exists" tells a stranger who has an account. The limit for
+    attempts stops them from asking about a long list of emails.
+    """
 
     def start(self, ip: str) -> bool:
         settings = get_settings()
-        return self._count({ip: settings.signups_per_ip}, settings.signup_window_minutes)
+        limits = {ip: settings.signups_per_ip, ("try", ip): settings.signup_tries_per_ip}
+        return self._count(limits, settings.signup_window_minutes)
 
     def failed(self, ip: str) -> None:
-        """No account was made, for example because the username is taken."""
+        """No account was made, for example because the username is taken. It still
+        counts as an attempt."""
         with self._lock:
             if self._attempts.get(ip):
                 self._attempts[ip].pop()
@@ -100,6 +107,17 @@ class ResetLimiter(_Limiter):
         return self._count(limits, settings.reset_window_minutes)
 
 
+class ResumeLimiter(_Limiter):
+    """Counts the resumes a user has read by the AI, and the retries.
+
+    Without it, one user could use up the daily AI limit of the whole app.
+    """
+
+    def start(self, user_id: UUID) -> bool:
+        return self._count({user_id: get_settings().resumes_per_day}, 24 * 60)
+
+
 login_limiter = LoginLimiter()
 signup_limiter = SignupLimiter()
 reset_limiter = ResetLimiter()
+resume_limiter = ResumeLimiter()

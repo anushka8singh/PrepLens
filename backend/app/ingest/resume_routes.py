@@ -7,6 +7,8 @@ from fastapi import APIRouter, BackgroundTasks, UploadFile
 from sqlalchemy import Row, select
 
 from app.auth.dependencies import CurrentUser
+from app.auth.limiter import resume_limiter
+from app.core.config import get_settings
 from app.core.database import DbSession
 from app.core.errors import AppError
 from app.ingest.resume import ResumeError, extract_text
@@ -36,6 +38,7 @@ def upload_resume(
         text = extract_text(file.file.read())
     except ResumeError as error:
         raise AppError(422, error.code, error.message) from None
+    _check_daily_limit(user)
 
     resume = Resume(
         user_id=user.id,
@@ -92,6 +95,7 @@ def retry_resume(
     if resume.status != ResumeStatus.FAILED:
         raise AppError(409, "CANNOT_RETRY", "Only a failed resume can be retried.")
     check_ai_limit(db)
+    _check_daily_limit(user)
     resume.status = ResumeStatus.PROCESSING
     resume.error = None
     resume.processing_started_at = datetime.now(UTC)
@@ -117,6 +121,18 @@ def get_own_resume(
     if resume is None:
         raise AppError(404, "RESUME_NOT_FOUND", "Resume not found.")
     return resume
+
+
+def _check_daily_limit(user: User) -> None:
+    """Call this last: a file that is refused must not count."""
+    if not resume_limiter.start(user.id):
+        limit = get_settings().resumes_per_day
+        raise AppError(
+            429,
+            "DAILY_LIMIT",
+            f"You can add or retry {limit} resumes in 24 hours. "
+            "Please use a saved one or try again later.",
+        )
 
 
 def _clean_file_name(name: str | None) -> str:

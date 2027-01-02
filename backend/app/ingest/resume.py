@@ -2,6 +2,7 @@
 
 import re
 import unicodedata
+import zlib
 from threading import Lock
 
 import pymupdf
@@ -16,6 +17,10 @@ from app.llm.prompts import render_prompt
 from app.llm.schemas import ParsedResume
 
 MIN_TEXT_CHARS = 200
+# The drawing commands of all pages, unpacked. A normal resume has far less than
+# 1 MB, also one full of graphics. Reading 3 MB takes one or two seconds.
+MAX_CONTENT_BYTES = 3 * 1024 * 1024
+MAX_UNUSUAL_STREAM = 200 * 1024
 
 # MuPDF prints its own warnings to the console. Keep file details out of logs.
 pymupdf.TOOLS.mupdf_display_errors(False)
@@ -60,8 +65,10 @@ def extract_text(pdf: bytes) -> str:
                     "RESUME_TOO_LONG",
                     f"The resume has more than {settings.resume_max_pages} pages.",
                 )
+            if _is_overfull(document):
+                raise _too_much_text()
             pages = [page.get_text() for page in document]
-    except (RuntimeError, ValueError, pymupdf.mupdf.FzErrorBase):
+    except (RuntimeError, ValueError, pymupdf.mupdf.FzErrorBase, zlib.error):
         raise ResumeError(
             "RESUME_UNREADABLE", "This PDF is damaged and could not be read."
         ) from None
@@ -73,7 +80,40 @@ def extract_text(pdf: bytes) -> str:
             "Very little text was found. This may be a scanned PDF. "
             "Please upload a text-based one.",
         )
+    if len(text) > settings.resume_max_chars:
+        raise _too_much_text()
     return remove_personal_details(text)
+
+
+def _too_much_text() -> ResumeError:
+    limit = get_settings().resume_max_chars
+    return ResumeError(
+        "RESUME_TOO_LONG", f"The resume has more than {limit:,} characters of text."
+    )
+
+
+def _is_overfull(document: pymupdf.Document) -> bool:
+    """Look at the size of the pages before reading them.
+
+    A PDF of 60 KB can unpack to many MB of text. Reading that blocks the whole
+    server, because PyMuPDF does not let other threads work meanwhile.
+    """
+    left = MAX_CONTENT_BYTES
+    for page in document:
+        # Forms are pieces of a page that are stored on their own.
+        parts = page.get_contents() + [form[0] for form in page.get_xobjects()]
+        for xref in parts:
+            raw = document.xref_stream_raw(xref) or b""
+            if document.xref_get_key(xref, "Filter")[1] == "/FlateDecode":
+                # Unpacks only as much as we still allow.
+                left -= len(zlib.decompressobj().decompress(raw, left + 1))
+            elif len(raw) > MAX_UNUSUAL_STREAM:
+                return True
+            else:
+                left -= len(document.xref_stream(xref) or b"")
+            if left < 0:
+                return True
+    return False
 
 
 def parse_resume(text: str, llm: LLMClient) -> ParsedResume:

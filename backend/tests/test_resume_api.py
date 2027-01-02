@@ -7,6 +7,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.auth.limiter import ResumeLimiter
+from app.core.config import get_settings
 from app.ingest import resume_tasks
 from app.llm.errors import LLMConfigError, LLMLimitError
 from app.llm.schemas import ParsedResume
@@ -292,3 +294,37 @@ def test_list_needs_a_login(client: TestClient) -> None:
 
 def test_upload_needs_a_login(client: TestClient) -> None:
     assert result(upload(client)) == (401, "NOT_LOGGED_IN")
+
+
+# --- Daily limit ---
+
+
+def test_daily_limit_counts_uploads_retries_and_deleted_resumes(asha, new_user, llm) -> None:
+    llm(LLMLimitError("limit"), *[PARSED] * 10)
+    url = f"/api/resumes/{upload(asha).json()['id']}"
+    assert asha.post(f"{url}/retry").status_code == 202
+    assert asha.delete(url).status_code == 204
+    # A file that cannot be used costs no AI request, so it does not count.
+    assert upload(asha, b"not a pdf").status_code == 422
+    assert [upload(asha).status_code for _ in range(8)] == [202] * 8
+
+    assert result(upload(asha)) == (429, "DAILY_LIMIT")
+    assert len(asha.get("/api/resumes").json()) == 8
+    assert upload(new_user("ravi")).status_code == 202
+
+
+def test_a_retry_over_the_daily_limit_is_refused(asha, llm, monkeypatch) -> None:
+    monkeypatch.setattr(get_settings(), "resumes_per_day", 1)
+    llm(LLMLimitError("limit"))
+    url = f"/api/resumes/{upload(asha).json()['id']}"
+    assert result(asha.post(f"{url}/retry")) == (429, "DAILY_LIMIT")
+    assert asha.get(url).json()["status"] == "failed"
+
+
+def test_daily_limit_ends_after_24_hours() -> None:
+    now = [0.0]
+    limiter = ResumeLimiter(clock=lambda: now[0])
+    user = uuid4()
+    assert [limiter.start(user) for _ in range(11)] == [True] * 10 + [False]
+    now[0] = 24 * 60 * 60
+    assert limiter.start(user)

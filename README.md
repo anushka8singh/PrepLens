@@ -156,7 +156,7 @@ flowchart TB
   requests that change data must come from an allowed origin.
 - Every query for user data checks the owner. Someone else's resume, repo, interview or report gives the same
   `404` as one that does not exist, and tests cover this.
-- Failed logins, signups, reset emails, interviews, new repos and the app's total AI use have limits.
+- Failed logins, signups, reset emails, interviews, resumes, new repos and the app's total AI use have limits.
 - The PDF is never stored. Email addresses, phone numbers, postal addresses and links that are found in its text
   are removed before the text is saved or sent to the AI.
 - Repo code is never run or written to disk as files. Zip sizes and paths are checked, and likely keys and passwords are
@@ -191,7 +191,7 @@ frontend/
 
 ## Testing
 
-More than 800 automated tests: 622 for the backend, 197 for the frontend, and 3 that use the
+More than 800 automated tests: 669 for the backend, 197 for the frontend, and 3 that use the
 whole app in a real browser. Backend tests run against a real PostgreSQL database. No test calls
 a real AI model: they use a fake one, so they are free and give the same result every time.
 
@@ -222,8 +222,7 @@ On Windows they use Edge. On Mac or Linux, run `npx playwright install chromium`
 
 All features above work locally. The app is not deployed yet.
 
-**Next:** limits on resume uploads for each user, more security hardening, deployment, and
-follow-up questions that react to the user's answer.
+**Next:** deployment, and follow-up questions that react to the user's answer.
 
 ## Run it locally
 
@@ -379,6 +378,9 @@ After the first deployment, check it: make 5 accounts while sending a different 
 signup must be refused both times. If it is not, the header can be faked.
 
 Without `PROXY_SECRET`, all visitors in production share one limit.
+
+Also set `APP_ENV=production` and `ALLOWED_ORIGINS` to the `https` address of the website.
+The backend does not start in production while a `localhost` or `http` address is allowed.
 
 </details>
 

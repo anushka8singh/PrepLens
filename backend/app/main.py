@@ -9,7 +9,12 @@ from app.core.body_limit import LimitBodySize
 from app.core.config import get_settings
 from app.core.email import is_email_set_up
 from app.core.errors import CatchUnexpectedErrors, add_error_handlers
-from app.core.security import CheckOrigin, jwt_secret
+from app.core.security import (
+    AddSecurityHeaders,
+    CheckOrigin,
+    check_production_origins,
+    jwt_secret,
+)
 from app.ingest.repo_routes import router as repo_router
 from app.ingest.resume_routes import router as resume_router
 from app.interview.routes import router as interview_router
@@ -21,6 +26,7 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def check_settings(app: FastAPI) -> AsyncIterator[None]:
     jwt_secret()  # stop at startup, not at the first login
+    check_production_origins()
     settings = get_settings()
     if settings.app_env == "production" and not settings.proxy_secret.get_secret_value():
         logger.warning("PROXY_SECRET is not set: all visitors share one signup limit.")
@@ -29,11 +35,21 @@ async def check_settings(app: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-app = FastAPI(title="PrepLens API", lifespan=check_settings)
+def docs_urls(app_env: str) -> dict[str, None]:
+    """The list of all endpoints is for developers only."""
+    if app_env != "production":
+        return {}
+    return {"docs_url": None, "redoc_url": None, "openapi_url": None}
+
+
+app = FastAPI(
+    title="PrepLens API", lifespan=check_settings, **docs_urls(get_settings().app_env)
+)
 add_error_handlers(app)
 app.add_middleware(LimitBodySize)
 app.add_middleware(CheckOrigin)
-app.add_middleware(CatchUnexpectedErrors)  # added last, so it wraps everything
+app.add_middleware(CatchUnexpectedErrors)
+app.add_middleware(AddSecurityHeaders)  # added last, so it wraps everything
 
 api = APIRouter(prefix="/api")
 

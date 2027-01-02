@@ -4,6 +4,7 @@
 A `QuestionMaterial` knows one kind of input: its topics, prompt and sources.
 """
 
+import json
 from collections import Counter
 from collections.abc import Sequence
 from itertools import islice
@@ -11,7 +12,7 @@ from typing import Any, Literal, Protocol, get_args
 
 from pydantic import BaseModel, Field
 
-from app.ingest.personal_details import remove_contact_details
+from app.ingest.personal_details import clean_details, remove_contact_details
 from app.interview.text_match import contains_words, words
 from app.llm.client import LLMClient
 from app.llm.prompts import render_prompt
@@ -234,9 +235,10 @@ class ResumeMaterial:
     topics: Sequence[str] = get_args(ResumeTopic)
 
     def __init__(self, text: str, parsed: ParsedResume) -> None:
-        """`text` comes from extract_text; `parsed` may hold the user's corrections."""
+        """`text` comes from extract_text; `parsed` may hold the user's corrections,
+        so contact details are removed from both."""
         self._text = remove_contact_details(text)
-        self._parsed = parsed
+        self._facts = clean_details(parsed.model_dump())
 
     def ask(
         self, llm: LLMClient, count: int, topics: Sequence[str], avoid: Sequence[str]
@@ -246,7 +248,7 @@ class ResumeMaterial:
             count=str(count),
             topics=", ".join(topics),
             already_asked="\n".join(avoid) or "(none)",
-            resume_facts=self._parsed.model_dump_json(indent=2),
+            resume_facts=json.dumps(self._facts, ensure_ascii=False, indent=2),
             resume_text=self._text,
         )
         return llm.generate_json(

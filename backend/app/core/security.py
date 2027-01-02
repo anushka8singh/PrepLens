@@ -8,8 +8,8 @@ from uuid import UUID
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from starlette.datastructures import Headers
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.datastructures import Headers, MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.config import get_settings
 from app.core.errors import error_response
@@ -77,6 +77,40 @@ def read_token(token: str) -> TokenData | None:
         return TokenData(UUID(claims["sub"]), claims["ver"])
     except (jwt.InvalidTokenError, ValueError):
         return None
+
+
+class AddSecurityHeaders:
+    """The API sends private JSON: no browser should store it, guess its type or
+    show it inside another website."""
+
+    _HEADERS = {
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+    }
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async def add(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message).update(self._HEADERS)
+            await send(message)
+
+        await self.app(scope, receive, add)
+
+
+def check_production_origins() -> None:
+    """In production, a forgotten setting must not let localhost change data."""
+    settings = get_settings()
+    if settings.app_env == "production" and not all(
+        origin.startswith("https://") for origin in settings.allowed_origin_list
+    ):
+        raise RuntimeError(
+            "ALLOWED_ORIGINS must be the https address of the website in production."
+        )
 
 
 class CheckOrigin:

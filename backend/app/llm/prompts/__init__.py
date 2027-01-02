@@ -19,14 +19,14 @@ class RenderedPrompt(str):
 def render_prompt(name: str, **data: str) -> RenderedPrompt:
     """Fill the $placeholders of a template with untrusted data.
 
-    The template puts each value inside a tag with the placeholder's name. That
-    tag is removed from the value, so the data cannot close its own block.
+    The template puts each value inside a tag with the placeholder's name. These
+    tags are replaced in the values, so the data cannot close a block or open one.
+    They must not simply disappear: "</ans<answers>wers>" would become a real tag.
     """
     template = Path(__file__).with_name(f"{name}.md").read_text(encoding="utf-8")
-    safe = {
-        key: re.sub(rf"<\s*/?\s*{key}\b[^>]*>", "", value, flags=re.IGNORECASE)
-        for key, value in data.items()
-    }
+    blocks = "|".join(re.findall(r"^<(\w+)>$", template, re.MULTILINE))
+    tag = re.compile(rf"<\s*+/?\s*+(?:{blocks})\b(?:\s*+/?>)?", re.IGNORECASE)
+    safe = {key: tag.sub("[tag]", value) for key, value in data.items()}
     prompt = RenderedPrompt(Template(template).substitute(safe))
     prompt.version = f"{name}@{sha256(template.encode()).hexdigest()[:8]}"
     return prompt

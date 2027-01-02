@@ -33,8 +33,9 @@ class Settings(BaseSettings):
     login_max_failures: int = 5
     login_max_failures_per_username: int = 30
     login_window_minutes: int = 15
-    # New accounts from one IP address.
+    # New accounts from one IP address, and all attempts to make one.
     signups_per_ip: int = 5
+    signup_tries_per_ip: int = 20
     signup_window_minutes: int = 60
     # Requested password reset emails.
     resets_per_email: int = 3
@@ -73,9 +74,11 @@ class Settings(BaseSettings):
 
     resume_max_mb: int = 5
     resume_max_pages: int = 5
+    resume_max_chars: int = 30_000
     answer_max_chars: int = 3000
     interviews_per_day: int = 5
     repos_per_day: int = 3
+    resumes_per_day: int = 10
     # For the whole app. Keep them below the real quota of the models.
     ai_requests_per_day: int = 200
     embedding_requests_per_day: int = 900

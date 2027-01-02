@@ -15,6 +15,7 @@ from uuid import UUID
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.ingest.personal_details import clean_details
 from app.ingest.repo_schemas import RepoSummary
 from app.interview.questions import QuestionDraft
 from app.llm.client import LLMClient
@@ -135,7 +136,8 @@ def _shows(topic: ProjectTopic, code: str) -> bool:
 
 class ProjectMaterial:
     def __init__(self, summary: RepoSummary, parts: Sequence[CodePart]) -> None:
-        self._summary = summary
+        # The user can write anything into the summary.
+        self._facts = clean_details(summary.model_dump())
         self._parts = {str(part.chunk_id): part for part in parts}
         found = {topic for part in parts for topic in part.topics}
         self.topics: Sequence[str] = [t for t in get_args(ProjectTopic) if t in found]
@@ -161,7 +163,7 @@ class ProjectMaterial:
             count=str(count),
             topics=", ".join(topics),
             already_asked="\n".join(avoid) or "(none)",
-            project_facts=self._summary.model_dump_json(indent=2),
+            project_facts=json.dumps(self._facts, ensure_ascii=False, indent=2),
             # JSON keeps code inside its own string, so it cannot pretend to be
             # another part.
             code_parts=json.dumps(code_parts, ensure_ascii=False, indent=1),

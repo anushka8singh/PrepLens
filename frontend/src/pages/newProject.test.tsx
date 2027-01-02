@@ -48,6 +48,8 @@ test('sends the link after consent and shows the progress', async () => {
     'POST /repos': started,
     'GET /repos/p1': json(working({ status: 'fetching' })),
   })
+  // The user must know who gets the code before agreeing.
+  expect(screen.getByText(/shared with Google.*Groq/)).toBeTruthy()
   send(` ${LINK} `)
 
   const title = await heading('Getting to know your project')

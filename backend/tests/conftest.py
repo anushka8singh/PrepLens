@@ -25,7 +25,7 @@ from sqlalchemy import URL, Engine, create_engine, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
-from app.auth.limiter import login_limiter, reset_limiter, signup_limiter
+from app.auth.limiter import login_limiter, reset_limiter, resume_limiter, signup_limiter
 from app.core.database import database_url, get_db
 from app.ingest import resume_tasks
 from app.interview import tasks as interview_tasks
@@ -116,6 +116,7 @@ def new_client(
     login_limiter.clear()
     signup_limiter.clear()
     reset_limiter.clear()
+    resume_limiter.clear()
     yield lambda: TestClient(app, headers={"Origin": ORIGIN})
     app.dependency_overrides.clear()
 

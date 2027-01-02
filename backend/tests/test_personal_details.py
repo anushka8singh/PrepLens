@@ -1,6 +1,9 @@
+import time
+
 import pytest
 
 from app.ingest.personal_details import (
+    clean_details,
     remove_contact_details,
     remove_personal_details,
 )
@@ -110,3 +113,25 @@ def test_cleaning_clean_text_again_changes_nothing() -> None:
     assert "Header line 11" in once
     assert remove_contact_details(once) == once
     assert "asha@" not in remove_contact_details(text)
+
+
+@pytest.mark.parametrize(
+    "part",
+    ["a", "1", "-", "a.", "a-", "1 ", "1-", "a@", "a@a", "1a", "A", "Aa ", "password", "github.",
+     "www.", "http://", "12 a,", "address", "contact ", "(", "1(", "+", "\u0905", "pin", "9 1"],
+)  # fmt: skip
+def test_strange_text_is_not_slow(part: str) -> None:
+    text = part * (30_000 // len(part))
+    started = time.perf_counter()
+    remove_personal_details(f"Skills\n{text}")
+    assert time.perf_counter() - started < 2
+
+
+def test_a_contact_inside_a_long_word_is_still_removed() -> None:
+    assert "gmail" not in clean("x" * 500 + "@gmail.com")
+    assert "linkedin" not in clean("a." * 50 + "linkedin.com/in/asha")
+
+
+def test_cleans_every_text_in_lists_and_dicts() -> None:
+    value = {"skills": ["Python", "+91 98765 43210"], "projects": [{"name": "me@x.com app"}]}
+    assert clean_details(value) == {"skills": ["Python"], "projects": [{"name": "app"}]}

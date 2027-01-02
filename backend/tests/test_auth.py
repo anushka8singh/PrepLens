@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import jwt
 import pytest
-from fastapi import Request
+from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import select
@@ -16,7 +16,7 @@ from app.core import security
 from app.core.client_ip import client_ip
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.main import app
+from app.main import app, docs_urls
 from app.models import User
 
 PASSWORD = "correct horse"
@@ -234,6 +234,13 @@ def test_signup_limit_ends_after_an_hour() -> None:
     assert limiter.start("ip")
 
 
+def test_twenty_signup_attempts_from_one_address(client: TestClient) -> None:
+    signup(client)
+    # Nobody can go through a long list of emails to see who has an account.
+    statuses = [signup(client, username=f"user{n}").status_code for n in range(20)]
+    assert statuses == [409] * 19 + [429]
+
+
 @pytest.mark.parametrize("secret", ["", "wrong"])
 @pytest.mark.parametrize("configured", ["", SECRET])
 def test_a_faked_address_does_not_help(
@@ -367,3 +374,34 @@ def test_a_crash_shows_and_logs_no_private_data(
     assert "Unexpected RuntimeError" in caplog.text
     assert "in broken" in caplog.text
     assert private not in caplog.text + response.text
+
+
+# --- Production ---
+
+
+@pytest.mark.parametrize(
+    "origins", ["", "http://localhost:5173", "https://preplens.example,http://localhost:5173"]
+)
+def test_production_does_not_start_with_an_open_origin(monkeypatch, origins: str) -> None:
+    monkeypatch.setattr(get_settings(), "app_env", "production")
+    monkeypatch.setattr(get_settings(), "allowed_origins", origins)
+    with pytest.raises(RuntimeError, match="ALLOWED_ORIGINS"), TestClient(app):
+        pass
+    monkeypatch.setattr(get_settings(), "allowed_origins", "https://preplens.example")
+    with TestClient(app):
+        pass
+
+
+def test_api_docs_are_closed_in_production() -> None:
+    for app_env, status in (("production", 404), ("development", 200)):
+        docs = TestClient(FastAPI(**docs_urls(app_env)))
+        for path in ("/docs", "/redoc", "/openapi.json"):
+            assert docs.get(path).status_code == status
+
+
+def test_every_reply_has_security_headers(client: TestClient) -> None:
+    wrong_origin = client.post("/api/auth/logout", headers={"Origin": "https://evil.example"})
+    for response in (client.get("/api/health"), client.get("/api/auth/me"), wrong_origin):
+        assert response.headers["cache-control"] == "no-store"
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert response.headers["x-frame-options"] == "DENY"

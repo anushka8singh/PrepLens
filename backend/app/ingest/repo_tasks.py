@@ -208,7 +208,10 @@ def _summarise(code: RepoCode, llm: LLMClient) -> RepoSummary:
     tech_stack = find_tech_stack(code.paths, code.manifests)
     prompt = render_prompt(
         "summarise_repo_v1",
-        readme=remove_contact_details(code.readme)[:MAX_README_CHARS],
+        # Cut twice: cleaning a huge file takes long and makes it shorter.
+        readme=remove_contact_details(code.readme[: 4 * MAX_README_CHARS])[
+            :MAX_README_CHARS
+        ],
         tech_stack=", ".join(tech_stack),
         files="\n".join(file.path for file in code.files[:MAX_LISTED_FILES]),
     )

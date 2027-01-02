@@ -450,3 +450,10 @@ def test_deleted_repo_gives_a_clear_error(asha, llm, project: Repo, embedder) ->
     asha.delete(f"/api/repos/{project.id}")
     asha.post(f"{url}/retry")
     assert asha.get(url).json()["error"] == tasks.SOURCE_DELETED
+
+
+def test_contact_details_in_the_description_are_not_sent() -> None:
+    summary = SUMMARY.model_copy(update={"description": "Lends books. Mail me@x.com"})
+    llm = FakeLLMClient(ProjectQuestionDrafts(questions=[]))
+    ProjectMaterial(summary, [code_part("database")]).ask(llm, 9, ["database"], [])
+    assert "Lends books." in llm.calls[0].prompt and "me@x.com" not in llm.calls[0].prompt

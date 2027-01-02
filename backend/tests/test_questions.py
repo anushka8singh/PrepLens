@@ -290,3 +290,12 @@ def test_another_kind_of_material_can_plug_in() -> None:
     questions = make_questions(RepoLikeMaterial(), 6, FakeLLMClient())
     assert len(questions) == 6
     assert questions[0].source["file"] == "auth/login.py"
+
+
+def test_contact_details_in_corrections_are_not_sent() -> None:
+    facts = FACTS.model_copy(update={"skills": ["Redis", "call +91 98765 43210, me@x.com"]})
+    llm = FakeLLMClient(reply(*full_set()))
+    make_questions(ResumeMaterial(RESUME, facts), 6, llm)
+    prompt = llm.calls[0].prompt
+    assert '"Redis"' in prompt
+    assert "98765" not in prompt and "me@x.com" not in prompt
